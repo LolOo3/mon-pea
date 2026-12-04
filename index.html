@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mon PEA</title>
 <script>
   // Thème appliqué avant l'affichage pour éviter un flash clair/sombre
@@ -508,8 +508,8 @@
   @media (max-width:900px) {
     .cashgrid { grid-template-columns:minmax(0,1fr); }
   }
-  @media (max-width:380px) {
-    .ycell { display:none; }
+  @media (max-width:380px) { .ycell { display:none; } }
+  @media (max-width:900px) {
     /* propositions d'achat : lignes empilées (le tableau demande ~700 px) */
     .invrow.head { display:none; }
     .invrow { grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"t m" "q w" "c b"; padding:10px 12px; }
@@ -692,6 +692,19 @@
     .legend2 li > span.num { display:none; }
   }
   .legend2 .lg { overflow-wrap:normal; word-break:normal; hyphens:auto; }
+  /* Téléphones réels : pas de zoom à la saisie (iOS zoome sous 16 px), champs date contenus, fenêtres à la hauteur visible */
+  html, body { max-width:100%; overflow-x:clip; }
+  input, select, textarea { max-width:100%; min-width:0; }
+  input[type="date"] { -webkit-appearance:none; appearance:none; display:block; min-height:2.4em; }
+  .modal { height:100vh; height:100dvh; }
+  aside.drawer { height:100vh; height:100dvh; }
+  @media (max-width:720px) {
+    input, select, textarea { font-size:16px; }
+    .mbox { height:100vh; height:100dvh; }
+    .mhead { padding-top:max(12px, env(safe-area-inset-top)); }
+    .mbody { padding-bottom:max(28px, env(safe-area-inset-bottom)); }
+    .toast { bottom:max(12px, env(safe-area-inset-bottom)); }
+  }
   @media (max-width:720px) {
     .kpis { gap:10px; }
     .kpi { padding:12px; }
