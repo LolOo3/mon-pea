@@ -646,6 +646,9 @@
   }
   .bannerbtns { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; margin-top:6px; }
   .btn.sm2 { padding:4px 10px; font-size:12.5px; }
+  /* Boutons Annuler : teinte sable, pour les distinguer de l'action principale */
+  [data-action="cancelEdit"], [data-sv="cancel"], .btn.cancel { background:var(--t2); color:var(--act-t); border-color:color-mix(in srgb, var(--t2i) 35%, transparent); font-weight:600; }
+  [data-action="cancelEdit"]:hover, [data-sv="cancel"]:hover, .btn.cancel:hover { background:color-mix(in srgb, var(--t2i) 22%, var(--t2)); }
   .tgroups { display:flex; flex-wrap:wrap; gap:8px 18px; }
   .tgroup { display:flex; flex-direction:column; gap:4px; }
   .opcard .fgrid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
