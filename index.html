@@ -759,7 +759,7 @@
 <!-- ================= Fenêtre Espèces (ouverte depuis la carte « Espèces disponibles ») ================= -->
 <div class="modal" id="cashModal" role="dialog" aria-modal="true" aria-labelledby="cashTitle" hidden>
   <div class="mbox">
-    <div class="mhead"><div><h2 id="cashTitle">Espèces et plafond</h2><div class="sub">Versements, retraits, frais et corrections du solde</div></div><button class="btn" id="cashClose" aria-label="Fermer la fenêtre">✕</button></div>
+    <div class="mhead"><div><h2 id="cashTitle">Espèces et plafond</h2><div class="sub">Versements, retraits, frais et corrections du solde</div></div><button class="btn cancel" id="cashClose" aria-label="Fermer la fenêtre">✕</button></div>
     <div class="mbody"><div id="cashOpHost"></div><div id="view-cash"></div></div>
   </div>
 </div>
@@ -767,7 +767,7 @@
 <!-- ================= Fenêtre d'une ligne ================= -->
 <div class="modal" id="lineModal" role="dialog" aria-modal="true" aria-labelledby="lnTitleH" hidden>
   <div class="mbox">
-    <div class="mhead"><div id="lnTitle"></div><button class="btn" id="lnClose" aria-label="Fermer la fenêtre">✕</button></div>
+    <div class="mhead"><div id="lnTitle"></div><button class="btn cancel" id="lnClose" aria-label="Fermer la fenêtre">✕</button></div>
     <div class="mbody">
       <div id="lnTop"></div>
       <div id="lnOpHost"></div>
@@ -782,7 +782,7 @@
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
   <div class="drawer-head">
     <h2 id="drawerTitle">Paramètres</h2>
-    <button class="btn" id="btnCloseSettings" aria-label="Fermer">✕</button>
+    <button class="btn cancel" id="btnCloseSettings" aria-label="Fermer">✕</button>
   </div>
   <div class="drawer-body">
     <section>
@@ -1259,7 +1259,7 @@ function renderWarnings() {
   if (nc && data.settings.negCashOk !== ncKey) {
     const amt = Math.ceil(-nc.cash * 100) / 100;
     w.unshift(`Espèces négatives le ${fmtDate(nc.date)} (${fmtEur(nc.cash)}). Le plus souvent : un versement manquant, ou daté après l'achat.
-      <span class="bannerbtns"><button class="btn sm2" data-neg="dep" data-amt="${amt}" data-date="${nc.date}">＋ Versement de ${fmtEur(amt)} le ${fmtDate(nc.date)}</button><button class="btn sm2" data-neg="see">Voir les mouvements</button><button class="linkbtn" data-neg="ok" data-key="${ncKey}">Ignorer</button></span>`);
+      <span class="bannerbtns"><button class="btn sm2" data-neg="dep" data-amt="${amt}" data-date="${nc.date}">＋ Versement de ${fmtEur(amt)} le ${fmtDate(nc.date)}</button><button class="btn sm2" data-neg="see">Voir les mouvements</button><button class="btn sm2 cancel" data-neg="ok" data-key="${ncKey}">Ignorer</button></span>`);
   }
   showBanner('warn', w.length ? `<b>À vérifier</b><ul>${w.map(x => `<li>${x}</li>`).join('')}</ul>` : '');
 }
@@ -1287,7 +1287,7 @@ const MQ = matchMedia('(max-width:720px)');
 let toastTimer = null;
 function toast(html, action, fn, ms = 4000) {
   const el = document.getElementById('toast');
-  el.innerHTML = `<span>${html}</span>${action ? `<button class="linkbtn" id="toastAct">${action}</button>` : ''}`;
+  el.innerHTML = `<span>${html}</span>${action ? `<button class="${action === 'Annuler' ? 'btn cancel sm2' : 'linkbtn'}" id="toastAct">${action}</button>` : ''}`;
   el.classList.add('show');
   if (action) { document.getElementById('toastAct').onclick = () => { el.classList.remove('show'); fn(); }; ms = Math.max(ms, 6000); }
   const hide = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms); };
@@ -1465,7 +1465,7 @@ function ficheHtml(isNew) {
     </div>
     <datalist id="dlSectors">${sectors.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
     <datalist id="dlGeos">${geos.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
-    ${isNew ? '' : `<div class="formactions"><button type="button" class="btn" data-action="saveFiche">Enregistrer la fiche</button><button type="button" class="linkbtn" data-action="toggleFiche">Fermer</button></div>`}
+    ${isNew ? '' : `<div class="formactions"><button type="button" class="btn" data-action="saveFiche">Enregistrer la fiche</button><button type="button" class="btn cancel" data-action="toggleFiche">Fermer</button></div>`}
   </div>`;
 }
 
