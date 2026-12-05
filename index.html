@@ -104,10 +104,6 @@
   .row-btns { display:flex; gap:8px; flex-wrap:wrap; }
   .soon { font-size:11px; color:var(--muted); font-style:italic; }
   .lastprice.err { color:var(--neg); }
-  .lpm { display:none; }
-  .lpinline { display:none; font-size:11.5px; font-weight:400; color:var(--muted); margin-top:2px; white-space:nowrap; }
-  .lpinline::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
-  .lpinline.err { color:var(--neg); } .lpinline.err::before { background:var(--neg); }
   /* ---------- Évolution vs indices ---------- */
   .evopanel { padding:4px 16px 14px; margin-bottom:16px; min-width:0; }
   .evohead { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin-top:10px; }
@@ -598,11 +594,10 @@
   }
   @media (max-width:720px) {
     .wrap { padding:10px 10px 40px; }
-    .actions .lbl, .actions .lastprice { display:none; }
-    .lpinline { display:block !important; overflow:hidden; text-overflow:ellipsis; }
+    .actions .lbl, .lastprice .lw { display:none; }
+    .lastprice { padding:6px 10px !important; }
     .ovtools { flex-wrap:nowrap; } .ovtools > div:first-child { min-width:0; }
     .ovtools .seg { flex:none; } .ovtools .seg button { padding:6px 10px; }
-    .lpinline .lpw { display:none; } .lpinline .lpm { display:inline; }
     .saved { position:fixed; top:8px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--border);
              padding:4px 10px; border-radius:999px; z-index:20; pointer-events:none; }
     .actions .btn { padding:8px 10px; }
@@ -667,9 +662,10 @@
   .k1 .kic, .k4 .kic { background:var(--t1); color:var(--t1i); }
   .k2 .kic, .k3 .kic { background:var(--t2); color:var(--t2i); }
   .kpi .kic { transition:background .25s, color .25s; }
-  .kstat { margin-left:auto; width:9px; height:9px; border-radius:50%; flex:none; background:var(--pos); box-shadow:0 0 0 3px color-mix(in srgb, var(--pos) 18%, transparent); }
-  .kstat.err { background:var(--neg); box-shadow:0 0 0 3px color-mix(in srgb, var(--neg) 18%, transparent); }
-  .kstat[hidden] { display:none; }
+  .lastprice { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  .lastprice::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--pos); box-shadow:0 0 0 3px color-mix(in srgb, var(--pos) 18%, transparent); }
+  .lastprice.err::before { background:var(--neg); box-shadow:0 0 0 3px color-mix(in srgb, var(--neg) 18%, transparent); }
+  .lastprice.off::before { background:var(--muted); box-shadow:none; opacity:.6; }
   .kcash { font-weight:600; } .kcash.up { color:var(--t1i); } .kcash.down { color:var(--neg); } .kcash.flat { color:var(--muted); }
   .kpi .kic svg { display:block; }
   .kpi .kic.up { background:var(--t1); color:var(--t1i); }
@@ -908,7 +904,7 @@
     </div>
     <div class="actions">
       <span class="saved" id="savedFlag" aria-live="polite"></span>
-      <span class="lastprice" id="lastPrice"><span class="lpw">Dernier c</span><span class="lpm">C</span>ours : —</span>
+      <span class="lastprice off" id="lastPrice"><span class="lw">Dernier cours : </span>—</span>
       <button class="btn iconic" id="btnRefresh" title="Actualiser les cours" aria-label="Actualiser les cours"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 20v-4h-4"/></svg></span></button>
       <button class="btn iconic" id="btnSettings" title="Paramètres" aria-label="Paramètres" aria-haspopup="dialog" aria-controls="drawer"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span></button>
     </div>
@@ -920,7 +916,7 @@
   <section class="kpis" aria-label="Indicateurs clés">
     <div class="kpi k1"><div class="lbl"><span class="kic">◆</span>Valeur totale</div><div class="val num" id="kpiValue">—</div><div class="sub" id="kpiValueSub">—</div></div>
     <div class="kpi k2"><div class="lbl"><span class="kic">↗</span>Plus-value latente</div><div class="val num" id="kpiPv">—</div><div class="sub" id="kpiPvSub">—</div></div>
-    <div class="kpi k3"><div class="lbl"><span class="kic">☀</span>Aujourd'hui<span class="kstat" id="kpiDayStat" hidden></span></div><div class="val num" id="kpiDay">—</div><div class="sub" id="kpiDaySub">—</div></div>
+    <div class="kpi k3"><div class="lbl"><span class="kic">☀</span>Aujourd'hui</div><div class="val num" id="kpiDay">—</div><div class="sub" id="kpiDaySub">—</div></div>
     <div class="kpi k4 kpilink" id="kpiCashCard" role="button" tabindex="0" aria-haspopup="dialog" title="Ouvrir les espèces : versements, retraits, plafond…"><div class="lbl"><span class="kic">€</span>Espèces <span class="more">Détails ›</span></div><div class="val num" id="kpiCash">—</div><div class="sub" id="kpiCashSub">—</div><div class="kbar"><i id="kpiCashBar"></i></div></div>
   </section>
 
@@ -1609,8 +1605,6 @@ function renderKpis() {
   const shortWhen = s => s ? (s.slice(0, 10) === nowLocal().slice(0, 10) ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`) : '';
   const lt = data.settings.lastTrade, lf = data.settings.lastFetch;
   setKpi('kpiDaySub', parts(`<span class="${clsOf(t.dayPct)}">${fmtSPct(t.dayPct)}</span>`, ...(lt ? [`Clôture ${shortWhen(lt)}`] : [])));
-  const st = document.getElementById('kpiDayStat');
-  if (st) { const err = !!(sheet.error && !sheet.busy); st.hidden = !lf; st.classList.toggle('err', err); st.title = lf ? (err ? 'Échec de l\'actualisation' : 'Actualisé ' + shortWhen(lf)) : ''; }
   setKpi('kpiCash', fmtEur(t.cash), t.cash < -0.005 ? 'neg' : '');
   const cap = t.ceiling ? t.deposited / t.ceiling * 100 : 0;
   setKpi('kpiCashSub', parts(`Plafond ${nf(cap, 0)} % utilisé`));
@@ -1629,15 +1623,15 @@ function renderHeaderInfo() {
   const lp = document.getElementById('lastPrice'), lf = data.settings.lastFetch;
   lp.classList.toggle('err', !!sheet.error && !sheet.busy);
   lp.title = sheet.error || '';
-  if (sheet.busy) lp.textContent = 'Actualisation…';
-  else if (sheet.error) lp.textContent = 'Cours : échec de l\'actualisation';
-  else if (data.settings.sheetUrl && lf) lp.textContent = 'Cours ' + fmtWhen(lf);
+  const short = s => s.slice(0, 10) === nowLocal().slice(0, 10) ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`;
+  lp.classList.toggle('off', !sheet.busy && !sheet.error && !(data.settings.sheetUrl && lf));
+  if (sheet.busy) lp.innerHTML = '<span class="lw">Actualisation</span>…';
+  else if (sheet.error) lp.innerHTML = '<span class="lw">Cours : </span>échec';
+  else if (data.settings.sheetUrl && lf) { lp.innerHTML = '<span class="lw">Cours </span>' + short(lf); lp.title = 'Cours actualisés ' + fmtWhen(lf); }
   else {
     const dates = data.instruments.map(i => i.priceDate).filter(Boolean).sort();
-    lp.innerHTML = '<span class="lpw">Dernier c</span><span class="lpm">C</span>ours : ' + (dates.length ? fmtDate(dates.at(-1)) : '—');
+    lp.innerHTML = '<span class="lw">Dernier cours : </span>' + (dates.length ? fmtDate(dates.at(-1)) : '—');
   }
-  const lpm = document.getElementById('lastPriceM');   // copie affichée au-dessus des positions sur téléphone
-  if (lpm) { lpm.innerHTML = lp.innerHTML; lpm.className = 'lpinline' + (lp.classList.contains('err') ? ' err' : ''); }
   document.getElementById('btnRefresh').classList.toggle('busy', sheet.busy);
   document.getElementById('exportInfo').textContent = data.settings.lastExport
     ? `Dernier export : ${fmtDate(data.settings.lastExport)}` : 'Aucun export pour l\'instant.';
@@ -2234,7 +2228,7 @@ function posTiles(scale) {
   return '<div class="ptiles">' + posSorted(posFiltered()).map(p => `<article class="panel ptile" data-t="${esc(p.ticker)}" tabindex="0" title="Ouvrir la ligne">
       <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}</div>
       <div class="pl v2"><span class="v">${fmtEur(p.value, 0)}${estMark(p)}</span><span class="${clsOf(p.dayPct)}"><span class="dlab">J</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</span></div>
-      <div class="pl ${clsOf(p.pv)}"><span>${fmtSEur(p.pv, 0)}</span><span>${fmtSPct(p.pvPct)}</span></div>
+      <div class="pl ${clsOf(p.pv)}" style="white-space:nowrap"><span>${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</span></div>
       <div class="wb" title="Poids ${nf(p.weight, 1)} % / cible ${nf(p.targetWeight || 0, 0)} %"><i style="width:${Math.min(100, p.weight / scale * 100)}%"></i><b style="left:${Math.min(100, (p.targetWeight || 0) / scale * 100)}%"></b></div>
     </article>`).join('') + '</div>';
 }
@@ -2284,7 +2278,7 @@ function renderOverview() {
   el.innerHTML = `
     ${chart}
     <div class="ovtools">
-      <div><h2>${P.positions.length} position${P.positions.length > 1 ? 's' : ''}</h2><div class="lpinline" id="lastPriceM">${document.getElementById('lastPrice').innerHTML}</div></div>
+      <div><h2>${P.positions.length} position${P.positions.length > 1 ? 's' : ''}</h2></div>
       <div class="seg" role="group" aria-label="Filtrer par type">
         ${[['all', 'Tout'], ['ETF', 'ETF'], ['Action', 'Actions']].map(([k, l]) => `<button data-filter="${k}" class="${ui.pos.filter === k ? 'on' : ''}" aria-pressed="${ui.pos.filter === k}">${l}</button>`).join('')}
       </div>
