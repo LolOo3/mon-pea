@@ -271,6 +271,8 @@
   .seg button + button { border-left:1px solid var(--border); }
   .seg button.on { background:var(--accent); color:var(--accent-text); font-weight:600; }
   label.chk { display:inline-flex; gap:6px; align-items:center; cursor:pointer; user-select:none; }
+  .fgrid label.usecash { grid-column:1 / -1; padding:4px 0; }
+  .fgrid label.usecash input { width:18px; height:18px; accent-color:var(--accent); }
   .ovsum { margin-left:auto; color:var(--muted); font-size:13px; }
   .ovsum b { color:var(--text); }
   table.postable { min-width:860px; }
@@ -827,8 +829,13 @@
         <input type="text" inputmode="decimal" id="setCeiling" placeholder="150 000">
         <small class="hint">150 000 € par défaut.</small>
       </label>
-      <label class="chk"><input type="checkbox" id="setAutoTopUp"> Si les espèces ne suffisent pas à un achat, compter le manque comme un versement</label>
-      <small class="hint">Les espèces (ventes, versements DCA…) servent d'abord ; le complément s'ajoute au plafond.</small>
+      <label class="field">Les achats et les espèces
+        <select id="setCashMode">
+          <option value="cap">« Payer avec mes espèces » coché par défaut</option>
+          <option value="none">« Payer avec mes espèces » décoché par défaut</option>
+        </select>
+        <small class="hint">Les ventes et les versements (DCA…) créditent les espèces. À chaque achat, tu choisis de payer avec (jamais sous 0 €) ou non. Un achat n'est jamais bloqué.</small>
+      </label>
     </section>
     <section>
       <h3>Cours réels — Google Sheets</h3>
@@ -1123,8 +1130,13 @@ function computePortfolio(d) {
   const warnings = [];
   const flow = {}, cashAfter = {};   // par opération : effet sur les espèces, solde après
   let negCashWarned = false, negCash = null;
-  // Espèces insuffisantes à un achat : le manque est compté comme un versement du jour (réglage autoTopUp, actif par défaut)
-  const autoTopUp = d.settings.autoTopUp !== false, autoDeps = [];
+  // Paiement des achats (settings.cashMode) :
+  //   'cap'    : l'achat puise dans les espèces sans jamais les faire passer sous 0 (le reste est payé à part) — par défaut
+  //   'none'   : l'achat ne touche pas aux espèces
+  //   'strict' : ancien fonctionnement (tout le montant est débité, espèces négatives possibles + alerte)
+  const cashMode = d.settings.cashMode || (d.settings.autoTopUp === false ? 'strict' : 'cap');
+  // o.useCash (par achat) : true = puise dans les espèces (jusqu'à 0), false = n'y touche pas ; absent = réglage cashMode
+  const autoTopUp = false, autoDeps = [];   // ancien « versement automatique », abandonné
 
   for (const [k, o] of journal.entries()) {
     const fees = +o.fees || 0, cashBefore = cash;
@@ -1135,7 +1147,9 @@ function computePortfolio(d) {
     else if (o.type === 'achat') {
       const s = S(o.ticker);
       s.cost += o.qty * o.price + fees; s.qty += o.qty; s.fees += fees; s.ops.push(o);
-      cash -= o.qty * o.price + fees;
+      const costBuy = o.qty * o.price + fees;
+      const mode = o.useCash === true ? 'cap' : o.useCash === false ? 'none' : cashMode;
+      cash -= mode === 'strict' ? costBuy : mode === 'none' ? 0 : Math.min(costBuy, Math.max(0, cash));
     } else if (o.type === 'vente') {
       const s = S(o.ticker);
       let q = o.qty;
@@ -1363,6 +1377,7 @@ function makeOp(type, v, id) {
   const op = { id: id || uid(), date: v.date, type, ticker: null, qty: null, price: null, amount: null, fees: 0, note: (v.note || '').trim() };
   if (NEEDS_TICKER.includes(type) || (type === 'frais' && v.ticker)) op.ticker = v.ticker || null;
   if (TRADE.includes(type)) { op.qty = parseNum(v.qty); op.price = parseNum(v.price); op.fees = v.fees === '' || v.fees == null ? 0 : parseNum(v.fees); }
+  if (type === 'achat' && typeof v.useCash === 'boolean') op.useCash = v.useCash;
   else if (type === 'ajustement') { op.qty = parseNum(v.qty); op.price = op.qty === 0 && !String(v.price ?? '').trim() ? 0 : parseNum(v.price); }
   else op.amount = parseNum(v.amount);
   return op;
@@ -1432,10 +1447,7 @@ function checkOp(d, op, newIns, editId) {
   }
   if (!Object.keys(errors).length && op.type !== 'ajustement' && op.type !== 'solde') {
     const after = computePortfolio(withOp(base, op, newIns));
-    const autoSum = r => r.autoDeps.reduce((a, x) => a + x.amount, 0), extra = autoSum(after) - autoSum(computePortfolio(base));
-    if (extra > 0.005) warnings.push(`Espèces insuffisantes : les ${fmtEur(extra)} qui manquent seront comptés comme un versement (réglage dans Paramètres).`);
-    if (op.type !== 'versement' && extra > 0.005 && after.totals.deposited > after.totals.ceiling) warnings.push(`Plafond dépassé : ${fmtEur(after.totals.deposited)} versés pour ${fmtEur(after.totals.ceiling)} autorisés.`);
-    if (after.totals.cash < -0.005) warnings.push(`Espèces insuffisantes : le solde passera à ${fmtEur(after.totals.cash)}. Un versement manque peut-être — l'opération reste enregistrable.`);
+    if (after.totals.cash < -0.005 && (op.type !== 'achat' || (op.useCash == null && (d.settings.cashMode || (d.settings.autoTopUp === false ? 'strict' : 'cap')) === 'strict'))) warnings.push(`Espèces insuffisantes : le solde passera à ${fmtEur(after.totals.cash)}. Un versement manque peut-être — l'opération reste enregistrable.`);
     if (op.type === 'versement' && after.totals.deposited > after.totals.ceiling) warnings.push(`Plafond dépassé : ${fmtEur(after.totals.deposited)} versés pour ${fmtEur(after.totals.ceiling)} autorisés.`);
   }
   return { errors, warnings };
@@ -1444,7 +1456,7 @@ function checkOp(d, op, newIns, editId) {
 /* =====================================================================
    Onglet Opération — formulaire
    ===================================================================== */
-const blankValues = date => ({ date: date || todayIso(), ticker: '', qty: '', price: '', amount: '', fees: '', note: '', perShare: '' });
+const blankValues = date => ({ date: date || todayIso(), ticker: '', qty: '', price: '', amount: '', fees: '', note: '', perShare: '', useCash: null });
 const blankFiche = () => ({ ticker: '', name: '', isin: '', type: 'ETF', sector: '', geo: '', targetWeight: '', divPerShare: '' });
 const ficheFrom = i => ({ ticker: i.ticker, name: i.name || '', isin: i.isin || '', type: i.type || 'Action', sector: i.sector || '', geo: i.geo || '',
                           targetWeight: numStr(i.targetWeight || 0), divPerShare: numStr(i.divPerShare || 0) });
@@ -1528,6 +1540,10 @@ function renderOpForm() {
                      after: type === 'vente' ? '<button type="button" class="btn" data-action="sellAll" title="Toute la quantité détenue">Tout</button>' : '' });
     fields += field('v.price', 'Prix unitaire (€)', v.price, { mode: 'decimal', err: e.price });
     fields += field('v.fees', 'Frais (€)', v.fees, { mode: 'decimal', ph: '0', err: e.fees });
+    if (type === 'achat') {
+      if (typeof v.useCash !== 'boolean') v.useCash = defaultUseCash();
+      fields += `<label class="chk usecash full"><input type="checkbox" name="v.useCash"${v.useCash ? ' checked' : ''}> Payer avec mes espèces <span class="sub">(disponible : ${fmtEur(Math.max(0, P.totals.cash))})</span></label>`;
+    }
   } else if (type === 'ajustement') {
     fields += field('v.qty', 'Quantité détenue', v.qty, { mode: 'decimal', err: e.qty, hint: ' ', hintId: 'heldHint' });
     fields += field('v.price', 'PRU (€, frais inclus)', v.price, { mode: 'decimal', err: e.price, hint: 'Indiqué par votre courtier' });
@@ -1657,7 +1673,7 @@ function submitOp() {
 }
 
 const formValues = o => ({ date: o.date, ticker: o.ticker || '', qty: numStr(o.qty), price: numStr(o.price), amount: numStr(o.amount),
-                           fees: o.fees ? numStr(o.fees) : '', note: o.note || '', perShare: '' });
+                           fees: o.fees ? numStr(o.fees) : '', note: o.note || '', perShare: '', useCash: typeof o.useCash === 'boolean' ? o.useCash : null });
 
 /** Modifier une opération : dans la fenêtre de sa ligne si possible, sinon dans l'onglet Opération */
 function startEdit(id) {
@@ -1678,8 +1694,10 @@ function startEdit(id) {
 }
 
 // Interactions (déléguées, une seule fois) — les mêmes gestionnaires servent pour l'onglet et pour la fenêtre d'une ligne
+const defaultUseCash = () => data.settings.cashMode !== 'none';
 function onOpInput(e) {
   const n = e.target.name;
+  if (n === 'v.useCash') { opForm.v.useCash = e.target.checked; return updatePreview(); }
   if (!n || e.target.tagName === 'SELECT' || !/^[vf]\./.test(n)) return;
   const [grp, key] = n.split('.');
   (grp === 'v' ? opForm.v : opForm.fiche)[key] = e.target.value;
@@ -2282,7 +2300,7 @@ function renderCash() {
       <div class="panel resetbox">
         <div><b>Solde des espèces à 0 €</b><div class="sub">Ajoute une correction du solde à 0 € aujourd'hui. L'historique est gardé.</div></div>
         <button class="btn" data-cashreset="zero"${Math.abs(t.cash) < 0.005 ? ' disabled title="Le solde est déjà à 0 €"' : ''}>Mettre à 0 €</button>
-        <div><b>Effacer tous les mouvements</b><div class="sub">Supprime les ${moves.filter(o => !o.auto).length} versements, retraits, frais et corrections. Les opérations sur titres sont gardées${data.settings.autoTopUp !== false ? ' ; leurs achats seront couverts par des versements automatiques' : ' et le plafond repart de 0'}.</div></div>
+        <div><b>Effacer tous les mouvements</b><div class="sub">Supprime les ${moves.filter(o => !o.auto).length} versements, retraits, frais et corrections. Les opérations sur titres sont gardées et le plafond repart de 0.</div></div>
         <button class="btn danger" data-cashreset="wipe"${moves.some(o => !o.auto) ? '' : ' disabled'}>Tout effacer</button>
         <div><b>Repartir de zéro (tout le portefeuille)</b><div class="sub">Efface titres, opérations, espèces, plafond, autres épargnes et DCA. Une sauvegarde est téléchargée avant.</div></div>
         <button class="btn danger" data-cashreset="all">Tout remettre à zéro</button>
@@ -3511,7 +3529,7 @@ function renderSettings() {
   if (document.activeElement !== ce) ce.value = nf(data.settings.ceiling || 150000, 0);
   const auto = effectiveOpenDate({ ...data, settings: { ...data.settings, openDate: null } }).date;
   document.getElementById('setOpenDateHint').textContent = auto ? `Vide : date du premier versement (${fmtDate(auto)}).` : 'Vide : date du premier versement.';
-  document.getElementById('setAutoTopUp').checked = data.settings.autoTopUp !== false;
+  document.getElementById('setCashMode').value = data.settings.cashMode === 'none' ? 'none' : 'cap';
   const su = document.getElementById('setSheetUrl');
   if (document.activeElement !== su) su.value = data.settings.sheetUrl || '';
   renderSheetStatus();
@@ -3522,9 +3540,9 @@ document.getElementById('setOpenDate').addEventListener('change', e => {
   update(d => { d.settings.openDate = v || null; });
   toast(v ? `Date d'ouverture : ${fmtDate(v)}` : 'Date d\'ouverture : automatique');
 });
-document.getElementById('setAutoTopUp').addEventListener('change', e => {
-  update(d => { d.settings.autoTopUp = e.target.checked; });
-  toast(e.target.checked ? 'Complément automatique activé' : 'Complément automatique désactivé : les achats sont pris sur les espèces');
+document.getElementById('setCashMode').addEventListener('change', e => {
+  update(d => { d.settings.cashMode = e.target.value; delete d.settings.autoTopUp; });
+  toast(e.target.value === 'none' ? 'Les achats ne touchent plus aux espèces' : 'Les achats utilisent les espèces, sans passer sous 0 €');
 });
 document.getElementById('setCeiling').addEventListener('change', e => {
   const v = parseNum(e.target.value);
@@ -4103,17 +4121,29 @@ function runTests() {
     return all(n && n.date === '2024-09-09' ? true : JSON.stringify(n), expect('solde', n ? n.cash : 0, -500),
                computePortfolio({ ...d0, journal: [...d0.journal, { ...d0.journal[1], id: 'c', date: '2024-09-09', amount: 500 }] }).negCash === null ? true : 'alerte restante');
   });
-  test('Complément automatique : achat sans espèces → versement auto du manque, espèces à 0, plafond compté, rapprochement juste', () => {
+  test('Espèces : ventes et versements créditent ; un achat puise sans passer sous 0 (mode par défaut) ou n\'y touche pas (mode « none »)', () => {
     const d0 = emptyData();
     d0.instruments = [{ ticker: 'X', name: 'X', type: 'ETF', targetWeight: 100, price: 10, dayPct: 0 }];
     d0.journal = [{ id: 'v', date: '2024-09-01', type: 'versement', ticker: null, qty: null, price: null, amount: 200, fees: 0, note: '' },
                   { id: 'a', date: '2024-09-09', type: 'achat', ticker: 'X', qty: 10, price: 50, fees: 1, amount: null, note: '' },
                   { id: 's', date: '2024-10-01', type: 'vente', ticker: 'X', qty: 2, price: 60, fees: 0, amount: null, note: '' }];
-    const r = computePortfolio(d0), br = cashBreakdown(d0, r.flow, r.autoDeps);
+    const r = computePortfolio(d0), n = computePortfolio({ ...d0, settings: { ...d0.settings, cashMode: 'none' } });
+    const br = cashBreakdown(d0, r.flow, r.autoDeps);
     const w = checkOp(d0, makeOp('achat', vals({ date: '2024-10-02', ticker: 'X', qty: '10', price: '50' })), null, null).warnings;
-    return all(expect('versements auto', r.autoDeps.length, 1), expect('montant auto', r.autoDeps[0].amount, 301), expect('espèces', r.totals.cash, 120),
-               expect('versé', r.totals.deposited, 501), r.negCash === null ? true : 'alerte à tort', expect('rapprochement', Object.values(br).reduce((a, x) => a + x.sum, 0), r.totals.cash),
-               expect('année', depositsByYear(d0, r.autoDeps)[0].dep, 501), w.some(x => x.includes('380,00')) ? true : 'avertissement : ' + w.join(' | '));
+    return all(expect('espèces (cap)', r.totals.cash, 120), expect('effet achat', r.flow.a, -200), expect('versé', r.totals.deposited, 200),
+               r.negCash === null ? true : 'alerte à tort', expect('rapprochement', Object.values(br).reduce((a, x) => a + x.sum, 0), r.totals.cash),
+               expect('espèces (none)', n.totals.cash, 320), w.some(x => x.includes('Espèces')) ? 'avertissement à tort : ' + w.join(' | ') : true,
+               expect('PRU inchangé', r.positions[0].pru, 50.1));
+  });
+  test('Espèces : case « Payer avec mes espèces » par achat, prioritaire sur le réglage', () => {
+    const d0 = emptyData();
+    d0.instruments = [{ ticker: 'X', name: 'X', type: 'ETF', targetWeight: 100, price: 10, dayPct: 0 }];
+    const ach = uc => makeOp('achat', vals({ date: '2024-09-09', ticker: 'X', qty: '1', price: '50', useCash: uc }));
+    const ver = { id: 'v', date: '2024-09-01', type: 'versement', ticker: null, qty: null, price: null, amount: 200, fees: 0, note: '' };
+    const off = computePortfolio({ ...d0, journal: [ver, ach(false)] }), on = computePortfolio({ ...d0, settings: { ...d0.settings, cashMode: 'none' }, journal: [ver, ach(true)] });
+    const dflt = computePortfolio({ ...d0, journal: [ver, ach(null)] });
+    return all(expect('décoché', off.totals.cash, 200), expect('coché malgré « none »', on.totals.cash, 150), expect('défaut', dflt.totals.cash, 150),
+               ach(false).useCash === false ? true : 'useCash non enregistré', 'useCash' in ach(null) ? 'useCash enregistré à tort' : true);
   });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
