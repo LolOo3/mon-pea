@@ -520,17 +520,17 @@
   .invest .fgrid { max-width:640px; }
   #anResult { margin-top:16px; }
   .invlist { border:1px solid var(--border); border-radius:10px; overflow:hidden; }
-  .invrow { display:grid; grid-template-columns:minmax(0, 1fr) 8.5em 7.5em 11.5em 5em 6.5em;
-            grid-template-areas:"t q m w c b"; gap:4px 14px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--border); font-size:13px; }
+  .invrow { display:grid; grid-template-columns:minmax(0, 1fr) 8.5em 7.5em 11.5em 11em 5em 6.5em;
+            grid-template-areas:"t q m w p c b"; gap:4px 14px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--border); font-size:13px; }
   .invrow:last-child { border-bottom:0; }
   .invrow:nth-child(odd):not(.head) { background:var(--zebra); }
   .invrow > * { min-width:0; }
   .invrow.head { color:var(--muted); font-weight:600; background:var(--panel); }
   .invrow.head > span { font-size:12px; }   /* police réduite sur le texte seulement : les colonnes (en em) restent alignées */
   .invrow .it { grid-area:t; overflow-wrap:anywhere; } .invrow .iq { grid-area:q; } .invrow .im { grid-area:m; font-weight:600; }
-  .invrow .iw { grid-area:w; } .invrow .ic { grid-area:c; } .invrow .ib { grid-area:b; justify-self:end; }
+  .invrow .iw { grid-area:w; } .invrow .ip { grid-area:p; } .invrow .ip .pruhl { color:var(--accent); } .invrow .ic { grid-area:c; } .invrow .ib { grid-area:b; justify-self:end; }
   .invrow .num { text-align:right; white-space:nowrap; }
-  .invrow .ic .sub { display:none; }
+  .invrow .ic .sub, .invrow .ip > .sub { display:none; }
   .invsum { display:grid; grid-template-columns:auto auto; justify-content:end; gap:4px 18px; margin:12px 4px 0; font-size:13px; }
   .invsum dt { color:var(--muted); } .invsum dd { margin:0; text-align:right; }
   .invnotes { margin:14px 0 0; padding-left:18px; font-size:12px; color:var(--muted); }
@@ -574,9 +574,10 @@
   @media (max-width:900px) {
     /* propositions d'achat : lignes empilées (le tableau demande ~700 px) */
     .invrow.head { display:none; }
-    .invrow { grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"t m" "q w" "c b"; padding:10px 12px; }
+    .invrow { grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"t m" "q w" "p p" "c b"; padding:10px 12px; }
+    .invrow .ip { text-align:left; }
     .invrow .iq, .invrow .ic { text-align:left; }
-    .invrow .ic .sub { display:inline; }
+    .invrow .ic .sub, .invrow .ip > .sub { display:inline; }
     .invrow .ib .btn { padding:6px 12px; }
   }
   @media (max-width:720px) {
@@ -891,7 +892,7 @@
 <!-- ================= Fenêtre Espèces (ouverte depuis la carte « Espèces disponibles ») ================= -->
 <div class="modal" id="cashModal" role="dialog" aria-modal="true" aria-labelledby="cashTitle" hidden>
   <div class="mbox">
-    <div class="mhead"><div><h2 id="cashTitle">Espèces et plafond</h2><div class="sub">Versements, retraits, frais et corrections du solde</div></div><button class="btn cancel" id="cashClose" aria-label="Fermer la fenêtre">✕</button></div>
+    <div class="mhead"><div><h2 id="cashTitle">Espèces et plafond</h2><div class="sub">Versements et corrections du solde</div></div><button class="btn cancel" id="cashClose" aria-label="Fermer la fenêtre">✕</button></div>
     <div class="mbody"><div id="cashOpHost"></div><div id="view-cash"></div></div>
   </div>
 </div>
@@ -1761,7 +1762,9 @@ const opInLine = () => opInModal && opModalHost === 'lnOpHost';
 const opInCash = () => opInModal && opModalHost === 'cashOpHost';
 // Onglet Opération : seulement Achat et Versement espèces (vente, dividende : fenêtre de la ligne ; retrait, frais : fenêtre Espèces)
 const OP_TAB_TYPES = ['achat', 'versement'];
-const opTypes = () => opForm.lockTicker ? LINE_TYPES : opForm.cash ? CASH_TYPES : OP_TAB_TYPES.includes(opForm.type) ? OP_TAB_TYPES : [...OP_TAB_TYPES, opForm.type];
+// Fenêtre Espèces : seulement Versement et Corriger le solde (un retrait ou des frais déjà saisis restent modifiables)
+const CASH_PILLS = ['versement', 'solde'];
+const opTypes = () => opForm.lockTicker ? LINE_TYPES : opForm.cash ? (CASH_PILLS.includes(opForm.type) ? CASH_PILLS : [...CASH_PILLS, opForm.type]) : OP_TAB_TYPES.includes(opForm.type) ? OP_TAB_TYPES : [...OP_TAB_TYPES, opForm.type];
 
 const isNewTicker = () => opForm.type === 'achat' && opForm.v.ticker === '__new';
 function currentOp() {
@@ -2943,12 +2946,17 @@ function investHtml() {
   else if (!(fee >= 0)) body = '<p class="sub">Frais invalides.</p>';
   else if (!R.rows.length) body = `<p class="sub">Aucun achat possible : ${R.sumT ? 'le montant ne permet pas d\'acheter une part d\'un titre en retard sur sa cible.' : 'aucun titre n\'a de poids cible (✏️ sur une ligne pour en définir).'}</p>`;
   else body = `<div class="invlist">
-      <div class="invrow head"><span>Titre</span><span class="num">Parts</span><span class="num">Montant</span><span class="num">Poids avant → après</span><span class="num">Cible</span><span></span></div>
+      <div class="invrow head"><span>Titre</span><span class="num">Parts</span><span class="num">Montant</span><span class="num">Poids avant → après</span><span class="num">PRU avant → après</span><span class="num">Cible</span><span></span></div>
       ${R.rows.map(r => `<div class="invrow">
         <span class="it"><b>${esc(r.ticker)}</b> <span class="sub">${esc(r.name)}</span></span>
         <span class="iq num"><b>${fmtQty(r.qty)}</b> <span class="sub">× ${fmtEur(r.price)}</span></span>
         <span class="im num">${fmtEur(r.cost)}</span>
         <span class="iw num">${nf(r.before, 1)} % → <b>${nf(r.after, 1)} %</b></span>
+        <span class="ip num">${(() => {   // nouveau PRU estimé : (investi + achat + frais) / (parts + achat)
+          const p = P.positions.find(x => x.ticker === r.ticker), q0 = p ? p.qty : 0, c0 = p ? p.cost : 0;
+          const pru = (c0 + r.cost + (fee > 0 ? fee : 0)) / (q0 + r.qty);
+          return `<span class="sub">PRU</span> ${q0 ? `${fmtEur(p.pru)} → ` : ''}<b class="pruhl">${fmtEur(pru)}</b>`;
+        })()}</span>
         <span class="ic num"><span class="sub">cible</span> ${nf(r.target, 1)} %</span>
         <span class="ib"><button class="btn" data-invbuy="${esc(r.ticker)}" data-qty="${r.qty}">Acheter</button></span>
       </div>`).join('')}
