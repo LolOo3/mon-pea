@@ -814,12 +814,12 @@
   .lnchartbtn { width:100%; display:flex; align-items:center; justify-content:center; gap:8px; background:var(--accent-soft); color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius:12px; padding:9px; font:inherit; font-weight:600; cursor:pointer; }
   .lnchartbtn:hover { filter:brightness(1.04); }
   .lnchartbox { border:1px solid var(--border); border-radius:12px; padding:10px 10px 6px; background:var(--panel); }
-  .lnchtop { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
-  .lnseg { display:inline-flex; background:var(--bg); border:1px solid var(--border); border-radius:999px; padding:2px; gap:2px; }
-  .lnseg button { border:0; background:none; font:inherit; padding:3px 10px; border-radius:999px; font-size:12px; color:var(--muted); cursor:pointer; }
-  .lnseg button.on { background:var(--accent); color:var(--accent-text); }
   .lnhide { border:0; background:none; font:inherit; font-size:12px; color:var(--muted); cursor:pointer; }
-  .lntv { height:180px; color-scheme:normal; } .lntv iframe { color-scheme:normal; }
+  .lntv { height:300px; color-scheme:normal; } .lntv iframe { color-scheme:normal; }
+  .lntv .tradingview-widget-container, .lntv .tradingview-widget-container__widget { height:100%; width:100%; }
+  .lnchfoot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px; } .lnchfoot .lnhide + .lnhide { margin-left:10px; } .lnchfoot .lnsrc { text-align:left; margin:0; } .lnchfoot > span:last-child { white-space:nowrap; }
+  body.lnchfull .lnchartbox { position:fixed; inset:0; z-index:200; border-radius:0; display:flex; flex-direction:column; padding:10px; }
+  body.lnchfull .lntv { flex:1; height:auto; }
   .lnsrc { font-size:11px; color:var(--muted); text-align:right; margin-top:2px; }
   .btn.sm { padding:4px 12px; font-size:13px; margin-left:auto; }
   .lnfiche > summary { cursor:pointer; list-style:none; display:flex; align-items:center; }
@@ -2338,6 +2338,7 @@ function openLine(ticker, type, preset) {
 }
 function closeLine() {
   if (!ln) return;
+  document.body.classList.remove('lnchfull');
   if (opInLine()) leaveModalForm();
   ln = null;
   lineModal.hidden = true;
@@ -2380,25 +2381,24 @@ function startLineOp(type, preset) {
 }
 
 /* Graphique TradingView d'un titre, chargé seulement après « Voir le graphique » */
-const TV_RANGES = [['1D', '1 j'], ['1M', '1 m'], ['3M', '3 m'], ['12M', '1 an'], ['60M', '5 a']];
 const tvSymbol = ins => (ins && ins.tv) || (/:/.test(ins.ticker) ? ins.ticker : 'EURONEXT:' + ins.ticker);
 function mountLnChart(ins) {
   const slot = document.getElementById('lnChartSlot'); if (!slot) return;
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const range = TV_RANGES.some(r => r[0] === ui.lnRange) ? ui.lnRange : '1M', sym = tvSymbol(ins || { ticker: ln.ticker });
-  const key = [!!ln.chartOpen, range, dark, sym].join('|');
+  const dark = document.documentElement.dataset.theme === 'dark', sym = tvSymbol(ins || { ticker: ln.ticker });
+  const key = [!!ln.chartOpen, dark, sym].join('|');
   if (slot.dataset.key === key) return;
   slot.dataset.key = key;
   if (!ln.chartOpen) {
     slot.innerHTML = '<button type="button" class="lnchartbtn" data-ln="chart"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><polyline points="1,12 6,6 10,9 17,2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>Voir le graphique</button>';
     return;
   }
-  slot.innerHTML = `<div class="lnchartbox"><div class="lnchtop"><div class="lnseg">${TV_RANGES.map(([v, l]) => `<button type="button" data-lnrange="${v}" class="${v === range ? 'on' : ''}" aria-pressed="${v === range}">${l}</button>`).join('')}</div>
-    <button type="button" class="lnhide" data-ln="chartoff">Masquer ▴</button></div><div class="lntv"></div>
-    <div class="lnsrc" title="Graphique vide ? Renseigne le « Code TradingView » dans la fiche du titre.">TradingView · ${esc(sym)} · ~15 min de décalage</div></div>`;
-  const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f9e8f';
-  mkWidget(slot.querySelector('.lntv'), 'mini-symbol-overview', { symbol: sym, width: '100%', height: 180, locale: 'fr', dateRange: range, colorTheme: dark ? 'dark' : 'light',
-    isTransparent: true, autosize: false, largeChartUrl: '', chartOnly: true, noTimeScale: false, trendLineColor: acc, underLineColor: acc + '24', underLineBottomColor: acc + '00' });
+  slot.innerHTML = `<div class="lnchartbox"><div class="lntv"></div>
+    <div class="lnchfoot"><span class="lnsrc" title="${esc(sym)} · graphique vide ? Renseigne le « Code TradingView » dans la fiche du titre.">TradingView · ~15 min</span>
+    <span><button type="button" class="lnhide" data-ln="chartfull" title="Plein écran">⤢ Agrandir</button><button type="button" class="lnhide" data-ln="chartoff">Masquer ▴</button></span></div></div>`;
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  mkWidget(slot.querySelector('.lntv'), 'advanced-chart', { autosize: true, symbol: sym, interval: '60', range: '5D', timezone: 'Europe/Paris', theme: dark ? 'dark' : 'light', style: '1',
+    locale: 'fr', withdateranges: true, allow_symbol_change: false, hide_side_toolbar: true, save_image: false, calendar: false,
+    backgroundColor: v('--panel'), gridColor: v('--border'), support_host: 'https://www.tradingview.com' });
 }
 function renderLine() {
   if (!ln) return;
@@ -2518,19 +2518,20 @@ lineModal.addEventListener('change', e => { if (ln && e.target.name === 'l.type'
 lineModal.addEventListener('click', e => {
   if (e.target === lineModal || e.target.closest('#lnClose')) return closeLine();
   if (e.target.closest('#lnOpHost')) return;
-  const b = e.target.closest('[data-lnop],[data-opedit],[data-opdel],[data-ln],[data-lnrange]');
+  const b = e.target.closest('[data-lnop],[data-opedit],[data-opdel],[data-ln]');
   if (!b) return;
   if (b.dataset.lnop) startLineOp(b.dataset.lnop, b.dataset.qty ? { qty: b.dataset.qty } : undefined);
   else if (b.dataset.opedit) startEdit(b.dataset.opedit);
   else if (b.dataset.opdel) deleteOp(b.dataset.opdel);
   else if (b.dataset.ln === 'save') saveLine();
   else if (b.dataset.ln === 'delpos') deletePosition(ln.ticker);
-  else if (b.dataset.ln === 'chart' || b.dataset.ln === 'chartoff') { ln.chartOpen = b.dataset.ln === 'chart'; renderLine(); }
-  else if (b.dataset.lnrange) { ui.lnRange = b.dataset.lnrange; saveUi(); renderLine(); }
+  else if (b.dataset.ln === 'chart' || b.dataset.ln === 'chartoff') { ln.chartOpen = b.dataset.ln === 'chart'; document.body.classList.remove('lnchfull'); renderLine(); }
+  else if (b.dataset.ln === 'chartfull') { const on = document.body.classList.toggle('lnchfull'); b.textContent = on ? '✕ Réduire' : '⤢ Agrandir'; }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !ln) return;
   e.preventDefault();
+  if (document.body.classList.contains('lnchfull')) { document.body.classList.remove('lnchfull'); const fb = document.querySelector('[data-ln="chartfull"]'); if (fb) fb.textContent = '⤢ Agrandir'; return; }
   if (opInLine()) leaveModalForm(); else closeLine();
 });
 
