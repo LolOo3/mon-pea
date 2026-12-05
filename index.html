@@ -609,6 +609,12 @@
   .tag.etf { background:var(--etf); color:var(--etf-t); } .tag.act { background:var(--act); color:var(--act-t); }
   .wbar { border-radius:99px; } .wbar .fill { border-radius:99px; }
   .wbar .target { opacity:.55; width:3px; }
+  /* Cartes Positions : barre poids/cible discrète, sur la même ligne que le texte */
+  .poscard .wcell { display:flex; align-items:center; gap:10px; min-width:0; }
+  .poscard .wcell .wtext { order:1; flex:none; font-size:11.5px; color:var(--muted); }
+  .poscard .wcell .wtext > span:first-child { color:var(--text); }
+  .poscard .wbar { order:2; flex:1; height:3px; margin:0; opacity:.7; }
+  .poscard .wbar .target { top:-2px; bottom:-2px; width:2px; }
   .gap-low { color:var(--accent); }
   .poscard { border-radius:16px; transition:border-color .15s; }
   .poscard:hover { border-color:var(--accent); }
