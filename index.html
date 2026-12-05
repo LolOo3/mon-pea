@@ -653,9 +653,9 @@
   .k1 .kic, .k4 .kic { background:var(--t1); color:var(--t1i); }
   .k2 .kic, .k3 .kic { background:var(--t2); color:var(--t2i); }
   .kpi .kic { transition:background .25s, color .25s; }
-  .kupd { white-space:nowrap; }
-  .kupd::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
-  .kupd.err::before { background:var(--neg); }
+  .kstat { margin-left:auto; width:9px; height:9px; border-radius:50%; flex:none; background:var(--pos); box-shadow:0 0 0 3px color-mix(in srgb, var(--pos) 18%, transparent); }
+  .kstat.err { background:var(--neg); box-shadow:0 0 0 3px color-mix(in srgb, var(--neg) 18%, transparent); }
+  .kstat[hidden] { display:none; }
   .kcash { font-weight:600; } .kcash.up { color:var(--t1i); } .kcash.down { color:var(--neg); } .kcash.flat { color:var(--muted); }
   .kpi .kic svg { display:block; }
   .kpi .kic.up { background:var(--t1); color:var(--t1i); }
@@ -889,7 +889,7 @@
   <section class="kpis" aria-label="Indicateurs clés">
     <div class="kpi k1"><div class="lbl"><span class="kic">◆</span>Valeur totale</div><div class="val num" id="kpiValue">—</div><div class="sub" id="kpiValueSub">—</div></div>
     <div class="kpi k2"><div class="lbl"><span class="kic">↗</span>Plus-value latente</div><div class="val num" id="kpiPv">—</div><div class="sub" id="kpiPvSub">—</div></div>
-    <div class="kpi k3"><div class="lbl"><span class="kic">☀</span>Aujourd'hui</div><div class="val num" id="kpiDay">—</div><div class="sub" id="kpiDaySub">—</div></div>
+    <div class="kpi k3"><div class="lbl"><span class="kic">☀</span>Aujourd'hui<span class="kstat" id="kpiDayStat" hidden></span></div><div class="val num" id="kpiDay">—</div><div class="sub" id="kpiDaySub">—</div></div>
     <div class="kpi k4 kpilink" id="kpiCashCard" role="button" tabindex="0" aria-haspopup="dialog" title="Ouvrir les espèces : versements, retraits, plafond…"><div class="lbl"><span class="kic">€</span>Espèces <span class="more">Détails ›</span></div><div class="val num" id="kpiCash">—</div><div class="sub" id="kpiCashSub">—</div><div class="kbar"><i id="kpiCashBar"></i></div></div>
   </section>
 
@@ -1577,7 +1577,9 @@ function renderKpis() {
   // Clôture (heure du dernier cours de la feuille) et dernière actualisation, en format court
   const shortWhen = s => s ? (s.slice(0, 10) === nowLocal().slice(0, 10) ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`) : '';
   const lt = data.settings.lastTrade, lf = data.settings.lastFetch;
-  setKpi('kpiDaySub', parts(`<span class="${clsOf(t.dayPct)}">${fmtSPct(t.dayPct)}</span>`, ...(lt ? [`Clôture ${shortWhen(lt)}`] : []), ...(lf ? [`<span class="kupd${sheet.error && !sheet.busy ? ' err' : ''}">Actualisé ${shortWhen(lf)}</span>`] : [])));
+  setKpi('kpiDaySub', parts(`<span class="${clsOf(t.dayPct)}">${fmtSPct(t.dayPct)}</span>`, ...(lt ? [`Clôture ${shortWhen(lt)}`] : [])));
+  const st = document.getElementById('kpiDayStat');
+  if (st) { const err = !!(sheet.error && !sheet.busy); st.hidden = !lf; st.classList.toggle('err', err); st.title = lf ? (err ? 'Échec de l\'actualisation' : 'Actualisé ' + shortWhen(lf)) : ''; }
   setKpi('kpiCash', fmtEur(t.cash), t.cash < -0.005 ? 'neg' : '');
   const cap = t.ceiling ? t.deposited / t.ceiling * 100 : 0;
   setKpi('kpiCashSub', parts(`Plafond ${nf(cap, 0)} % utilisé`));
