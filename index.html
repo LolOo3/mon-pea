@@ -617,7 +617,11 @@
   .lnmore { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; padding:10px 12px; border-radius:14px; background:var(--panel); font-size:13px; color:var(--muted); }
   .lnmore b { color:var(--text); margin-left:4px; }
   .lnhint { margin-top:8px; font-size:13px; padding:8px 12px; border-radius:12px; background:var(--t2); }
-  .lnacts .btn { border-radius:999px; }
+  .lnacts .btn { border-radius:999px; font-weight:600; padding:9px 16px; border:1px solid transparent; }
+  .lnacts [data-lnop="achat"] { background:var(--accent); color:var(--accent-text); }
+  .lnacts [data-lnop="vente"] { background:var(--t2); color:var(--act-t); border-color:color-mix(in srgb, var(--t2i) 40%, transparent); }
+  .lnacts [data-lnop="dividende"] { background:var(--t1); color:var(--etf-t); border-color:color-mix(in srgb, var(--t1i) 40%, transparent); }
+  .lnacts .btn:hover { filter:brightness(1.06); }
   .lnsec { border-radius:16px; }
   .pruhl { color:var(--accent); font-size:15px; }
   .svsum { padding:14px 18px; margin-bottom:16px; }
@@ -659,6 +663,10 @@
   .tabswrap.more-r nav.tabs { -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .tabswrap.more-l nav.tabs { -webkit-mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); }
   .tabswrap.more-l.more-r nav.tabs { -webkit-mask-image:linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
+  .editinfo { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:10px 12px; border-radius:12px; background:var(--bg); }
+  .editinfo .opb { font-size:12px; padding:3px 10px; }
+  #lnTop:empty, #lnBottom:empty { display:none; }
+  #lnOpHost:not(:empty) { margin-top:0; }
   .tgroups { display:flex; flex-wrap:wrap; gap:8px 18px; }
   .tgroup { display:flex; flex-direction:column; gap:4px; }
   .opcard .fgrid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
@@ -1538,7 +1546,10 @@ function renderOpForm() {
       <h2>${title}</h2>
       <button type="button" class="btn" data-action="cancelEdit">${editing ? 'Annuler la modification' : 'Annuler'}</button>
     </div>
-    ${(() => {
+    ${editing ? (() => {
+      const orig = data.journal.find(o => o.id === editId);
+      return `<div class="editinfo"><span class="opb ${type}">${type === 'solde' ? 'Correction du solde' : OP_LABELS[type]}</span>${orig ? `<span class="sub">Avant : ${orig.ticker ? `<b>${esc(orig.ticker)}</b> · ` : ''}${opDesc(orig)}</span>` : ''}</div>`;
+    })() : (() => {
       const btn = t => `<button type="button" data-type="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'solde' ? 'Corriger le solde' : OP_LABELS[t]}</button>`;
       const grp = (label, list) => `<div class="tgroup">${label ? `<span class="sub">${label}</span>` : ''}<div class="types n${list.length}" role="group" aria-label="${label || 'Type d\'opération'}">${list.map(btn).join('')}</div></div>`;
       if (lockTicker || opForm.cash) return grp('', types);
@@ -1576,7 +1587,7 @@ function previewHtml() {
   const p0 = findAny(P0, t), p1 = findAny(P1, t);
   const rows = [];
   if (op.type === 'achat') {
-    rows.push(['<b>PRU estimé après l\'achat</b>', p0 && p0.qty ? `${fmtEur(p0.pru)} → <b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(${sgn(p1.pru - p0.pru)}${fmtEur(Math.abs(p1.pru - p0.pru))})</span>` : `<b class="pruhl">${fmtEur(p1.pru)}</b> (nouvelle ligne)`]);
+    rows.push([opForm.editId ? '<b>PRU après la modification</b>' : '<b>PRU estimé après l\'achat</b>', p0 && p0.qty ? `${fmtEur(p0.pru)} → <b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(${sgn(p1.pru - p0.pru)}${fmtEur(Math.abs(p1.pru - p0.pru))})</span>` : `<b class="pruhl">${fmtEur(p1.pru)}</b> (nouvelle ligne)`]);
     rows.push(['Montant total (frais inclus)', `<b>${fmtEur(op.qty * op.price + (op.fees || 0))}</b>`]);
     rows.push(['Quantité', `${fmtQty(p0 ? p0.qty : 0)} → <b>${fmtQty(p1.qty)}</b>`]);
   } else if (op.type === 'vente') {
@@ -2039,11 +2050,13 @@ function renderLine() {
     top = `<div class="lnstats">${stat('Quantité', '0')}${p ? stat('Plus-value réalisée', fmtSEur(p.realized), clsOf(p.realized)) + stat('Dividendes', p.divs ? fmtEur(p.divs) : '—') : ''}</div>`;
   }
   const acts = opInLine() ? '' : `<div class="lnacts">
-      <button class="btn ${held ? '' : 'primary'}" data-lnop="achat">＋ Achat</button>
+      <button class="btn" data-lnop="achat">＋ Achat</button>
       ${held ? '<button class="btn" data-lnop="vente">− Vente</button>' : ''}
       <button class="btn" data-lnop="dividende">€ Dividende</button>
     </div>`;
-  document.getElementById('lnTop').innerHTML = top + acts;
+  // Formulaire ouvert (crayon, Achat, Vente…) : la fenêtre n'affiche que lui
+  document.getElementById('lnTop').innerHTML = opInLine() ? '' : top + acts;
+  if (opInLine()) { document.getElementById('lnBottom').innerHTML = ''; return; }
 
   const ops = data.journal.filter(o => o.ticker === ln.ticker).sort((a, b) => b.date.localeCompare(a.date));
   const f = ln.fiche, e = ln.errors;
@@ -2205,6 +2218,7 @@ function depositsByYear(d, autoDeps = []) {
 function renderCash() {
   const el = document.getElementById('view-cash');
   if (!el) return;
+  if (opInCash()) { el.innerHTML = ''; return; }   // formulaire ouvert : il s'affiche seul
   const t = P.totals;
   const share = t.total > 0 ? Math.max(0, t.cash) / t.total * 100 : 0;
   const used = t.ceiling ? t.deposited / t.ceiling * 100 : 0;
