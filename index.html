@@ -331,6 +331,11 @@
   .poscard header { display:flex; justify-content:space-between; gap:8px; }
   .poscard .val { font-size:20px; font-weight:650; margin:8px 0 2px; font-variant-numeric:tabular-nums; }
   .poscard .pvl { font-size:13px; margin-bottom:10px; font-variant-numeric:tabular-nums; }
+  /* Valeur et plus-value sur la même ligne, plus-value calée à droite (sous le % du jour) */
+  .poscard .vrow { display:flex; align-items:baseline; justify-content:space-between; gap:4px 10px; flex-wrap:wrap; margin:8px 0 10px; }
+  .poscard .vrow .val, .poscard .vrow .pvl { margin:0; }
+  .poscard .vrow .pvl { margin-left:auto; text-align:right; }
+  .poscard .dlab { color:var(--muted); font-weight:400; margin-right:4px; }
   .posfoot { display:flex; justify-content:flex-end; margin:6px -6px -6px 0; }
   .poscard .det { grid-template-columns:minmax(0,1fr); margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
   .poscard .det > .hint .btns { width:100%; }
@@ -749,10 +754,11 @@
 
   /* couleurs des graphiques et des comptes, adoucies */
   .ac0 { --c:#2f9e8f; } .ac1 { --c:#d4b06a; } .ac2 { --c:#8fbfa8; } .ac3 { --c:#a8894f; }
-  .ac4 { --c:#5f7f73; } .ac5 { --c:#c9b99a; } .ac6 { --c:#b7cbb9; } .acash { --c:#ddd5c6; }
+  .ac4 { --c:#5f7f73; } .ac5 { --c:#c9b99a; } .ac6 { --c:#b7cbb9; } .acash { --c:#ddd5c6; } .asav { --c:#9fb8c9; }
+  .anchks { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
   [data-theme="dark"] .ac0 { --c:#5cc4b3; } [data-theme="dark"] .ac1 { --c:#e2c27e; } [data-theme="dark"] .ac2 { --c:#9fd3bd; }
   [data-theme="dark"] .ac3 { --c:#c4a36a; } [data-theme="dark"] .ac4 { --c:#7fa596; } [data-theme="dark"] .ac5 { --c:#d8cbb0; }
-  [data-theme="dark"] .ac6 { --c:#a9c4ad; } [data-theme="dark"] .acash { --c:#6f6a60; }
+  [data-theme="dark"] .ac6 { --c:#a9c4ad; } [data-theme="dark"] .acash { --c:#6f6a60; } [data-theme="dark"] .asav { --c:#6f8797; }
   .t-livret { --c:#2f9e8f; } .t-av { --c:#a8894f; } .t-cto { --c:#5f7f73; } .t-pel { --c:#d4b06a; } .t-autre { --c:#9a958a; }
 
   /* Analyses sur 3 colonnes : légende sans montants (visibles en cliquant un groupe), mots jamais coupés */
@@ -2114,9 +2120,9 @@ function posCards(scale) {
       const t = esc(p.ticker);
       return `<article class="panel poscard" data-t="${t}" tabindex="0" title="Ouvrir la ligne">
         <header><div><div class="nm">${esc(p.name)}</div><div class="sub">${t} ${typeTag(p.type)} · ${fmtQty(p.qty)} parts · PRU ${fmtEur(p.pru)}</div></div>
-          <div class="small ${clsOf(p.dayPct)}">${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div></header>
-        <div class="val">${fmtEur(p.value)}${estMark(p)}</div>
-        <div class="pvl ${clsOf(p.pv)}">${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</div>
+          <div class="small ${clsOf(p.dayPct)}"><span class="dlab">Jour</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div></header>
+        <div class="vrow"><div class="val">${fmtEur(p.value)}${estMark(p)}</div>
+        <div class="pvl ${clsOf(p.pv)}">${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</div></div>
         ${weightCell(p.weight, p.targetWeight || 0, scale)}
       </article>`;
     }).join('') + '</div>';
@@ -2757,7 +2763,7 @@ const AN_KEYS = [['type', 'Par type'], ['sector', 'Par secteur'], ['geo', 'Par z
 const AN_MAX = 7;   // au-delà, les plus petits groupes sont réunis dans « Autres »
 
 /** Répartition des positions selon type / secteur / zone ; cash > 0 ajoute une part « Espèces » */
-function allocation(positions, key, cash = 0) {
+function allocation(positions, key, cash = 0, savings = []) {
   const by = new Map();
   for (const p of positions) {
     let label = String(p[key] || '').trim() || 'Non renseigné';
@@ -2774,6 +2780,9 @@ function allocation(positions, key, cash = 0) {
   }
   const titles = groups.reduce((s, g) => s + g.value, 0);
   if (cash > 0.005) groups.push({ label: 'Espèces', value: cash, target: null, items: [], cash: true });
+  const sav = savings.filter(a => (a.balance || 0) > 0.005);
+  if (sav.length) groups.push({ label: 'Autres épargnes', value: sav.reduce((t, a) => t + a.balance, 0), target: null, cash: true, sav: true,
+                                items: sav.map(a => ({ ticker: a.name, name: a.institution || '', value: a.balance })) });
   const total = groups.reduce((s, g) => s + g.value, 0);
   groups.forEach(g => { g.pct = total ? g.value / total * 100 : 0; g.pctTitles = g.cash || !titles ? null : g.value / titles * 100; g.items.sort((a, b) => b.value - a.value); });
   return { groups, total, titles };
@@ -2821,7 +2830,10 @@ function planInvest(positions, amount, fee = 0) {
 /* =====================================================================
    Onglet Analyses — affichage
    ===================================================================== */
-ui.an = { withCash: false, ...(ui.an || {}) };
+ui.an = { withCash: false, withSav: false, ...(ui.an || {}) };
+// Anneaux : titres + (au choix) espèces du PEA + autres épargnes (un seul segment, détail par compte)
+const anAlloc = key => allocation(P.positions, key, ui.an.withCash ? Math.max(0, P.totals.cash) : 0, ui.an.withSav ? data.savings : []);
+const anCls = (g, i) => g.sav ? 'asav' : g.cash ? 'acash' : 'ac' + i;
 const an = { amount: null, fee: '', sel: {} };   // amount null = espèces disponibles
 
 function donutSvg(groups, key) {
@@ -2829,7 +2841,7 @@ function donutSvg(groups, key) {
   let off = 0;
   const segs = groups.map((g, i) => {
     const len = g.pct / 100 * C, seg = Math.max(0, len - gap);
-    const s = `<circle class="seg ${g.cash ? 'acash' : 'ac' + i}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" r="${r}" cx="80" cy="80"
+    const s = `<circle class="seg ${anCls(g, i)}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" r="${r}" cx="80" cy="80"
       stroke-dasharray="${seg} ${C - seg}" stroke-dashoffset="${-off}"><title>${esc(g.label)} : ${fmtEur(g.value, 0)} (${nf(g.pct, 1)} %)</title></circle>`;
     off += len;
     return s;
@@ -2841,12 +2853,12 @@ function donutSvg(groups, key) {
 }
 
 function anPanel(key, title) {
-  const A = allocation(P.positions, key, ui.an.withCash ? Math.max(0, P.totals.cash) : 0);
+  const A = anAlloc(key);
   const sel = A.groups[an.sel[key]];
-  const legend = A.groups.map((g, i) => `<li class="${g.cash ? 'acash' : 'ac' + i}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" tabindex="0" role="button" aria-pressed="${an.sel[key] === i}">
+  const legend = A.groups.map((g, i) => `<li class="${anCls(g, i)}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" tabindex="0" role="button" aria-pressed="${an.sel[key] === i}">
       <span class="dot"></span><span class="lg">${esc(g.label)}</span><span class="num">${fmtEur(g.value, 0)}</span><b class="num">${nf(g.pct, 1)} %</b></li>`).join('');
   const detail = sel ? `<div class="andetail"><b>${esc(sel.label)}</b>${sel.merged ? ` <span class="sub">(${sel.merged.map(esc).join(', ')})</span>` : ''}
-      ${sel.cash ? '<div class="sub">Espèces disponibles sur le PEA.</div>' : `<ul>${sel.items.map(it => `<li><span>${esc(it.ticker)} <span class="sub">${esc(it.name)}</span></span><span class="num">${fmtEur(it.value, 0)}</span></li>`).join('')}</ul>`}</div>` : '';
+      ${sel.cash && !sel.sav ? '<div class="sub">Espèces disponibles sur le PEA.</div>' : `<ul>${sel.items.map(it => `<li><span>${esc(it.ticker)} <span class="sub">${esc(it.name)}</span></span><span class="num">${fmtEur(it.value, 0)}</span></li>`).join('')}</ul>`}</div>` : '';
   const titled = A.groups.filter(g => !g.cash);
   const scale = Math.max(1, ...titled.map(g => Math.max(g.pctTitles, g.target))) * 1.15;
   const targets = titled.map(g => `<div class="anbar"><span class="lg">${esc(g.label)}</span>${g.target ? weightCell(g.pctTitles, g.target, scale) : `<div class="wcell"><div class="wtext"><span>${nf(g.pctTitles, 1)} %</span><span class="sub">pas de cible</span></div></div>`}</div>`).join('');
@@ -2898,12 +2910,14 @@ function renderAnalysis() {
     el.innerHTML = `<div class="panel empty"><p>Aucune position ouverte : les répartitions apparaîtront après un premier achat.</p></div>`;
     return;
   }
-  for (const [k] of AN_KEYS) if (an.sel[k] != null && an.sel[k] >= allocation(P.positions, k, ui.an.withCash ? Math.max(0, P.totals.cash) : 0).groups.length) delete an.sel[k];
+  for (const [k] of AN_KEYS) if (an.sel[k] != null && an.sel[k] >= anAlloc(k).groups.length) delete an.sel[k];
   const cashStr = numStr(Math.max(0, Math.floor(P.totals.cash * 100) / 100));
   el.innerHTML = `
     <div class="ovtools">
-      <label class="chk"><input type="checkbox" id="anCash"${ui.an.withCash ? ' checked' : ''}> Inclure les espèces dans les anneaux</label>
-      <div class="ovsum">Titres <b>${fmtEur(P.totals.value)}</b>${ui.an.withCash ? ` · espèces <b>${fmtEur(P.totals.cash)}</b>` : ''}</div>
+      <div class="anchks"><span class="sub">Inclure dans les anneaux :</span>
+        <label class="chk"><input type="checkbox" id="anCash"${ui.an.withCash ? ' checked' : ''}> Espèces</label>
+        <label class="chk"><input type="checkbox" id="anSav"${ui.an.withSav ? ' checked' : ''}${data.savings.some(a => a.balance > 0) ? '' : ' disabled'}> Autres épargnes</label></div>
+      <div class="ovsum">Titres <b>${fmtEur(P.totals.value)}</b>${ui.an.withCash ? ` · espèces <b>${fmtEur(P.totals.cash)}</b>` : ''}${ui.an.withSav ? ` · autres épargnes <b>${fmtEur(data.savings.reduce((t, a) => t + Math.max(0, a.balance || 0), 0))}</b>` : ''}</div>
     </div>
     <div class="angrid">${AN_KEYS.map(([k, t]) => anPanel(k, t)).join('')}</div>
     <p class="sub annote">Un ETF compte entièrement dans son secteur et sa zone (ex. un ETF Monde = « Monde », « Diversifié ») : son contenu détaillé n'est pas connu de l'application.</p>
@@ -2928,6 +2942,7 @@ anView.addEventListener('input', e => {
 });
 anView.addEventListener('change', e => {
   if (e.target.id === 'anCash') { ui.an.withCash = e.target.checked; saveUi(); an.sel = {}; renderAnalysis(); }
+  if (e.target.id === 'anSav') { ui.an.withSav = e.target.checked; saveUi(); an.sel = {}; renderAnalysis(); }
 });
 function anSelect(segEl) {
   const [k, i] = segEl.dataset.seg.split(':');
@@ -4383,6 +4398,13 @@ function runTests() {
                le[0].src === 'Les Échos' && le[0].title === 'Le CAC 40 progresse - Boursorama' ? true : 'source imposée mal gérée', expect('date', it[0].date, Date.UTC(2026, 11, 5, 8)),
                TABS[0].id === 'market' ? true : 'onglet pas en premier', r ? true : 'renderMarket absent',
                mkSplit('Titre - avec - tirets - Les Echos', '').src === 'Les Echos' ? true : 'split');
+  });
+  test('Analyses : autres épargnes incluses dans les anneaux (un segment, détail par compte, hors cibles)', () => {
+    const pos = [{ ticker: 'A', name: 'A', type: 'ETF', sector: 'S', geo: 'G', value: 600, targetWeight: 60 }, { ticker: 'B', name: 'B', type: 'Action', sector: 'S', geo: 'G', value: 400, targetWeight: 40 }];
+    const r = allocation(pos, 'type', 0, [{ name: 'Livret A', balance: 800 }, { name: 'PEL', balance: 200 }, { name: 'Vide', balance: 0 }]);
+    const sv = r.groups.find(g => g.sav);
+    return all(expect('total', r.total, 2000), expect('titres', r.titles, 1000), sv ? expect('épargnes', sv.value, 1000) : 'segment absent',
+               expect('part', sv && sv.pct, 50), expect('comptes', sv && sv.items.length, 2), expect('pct titres A', r.groups[0].pctTitles, 60));
   });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
