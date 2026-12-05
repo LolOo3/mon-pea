@@ -102,7 +102,10 @@
   .row-btns { display:flex; gap:8px; flex-wrap:wrap; }
   .soon { font-size:11px; color:var(--muted); font-style:italic; }
   .lastprice.err { color:var(--neg); }
-  .lpm { display:none; } .lpbrand { display:none; }
+  .lpm { display:none; }
+  .lpinline { display:none; font-size:11.5px; font-weight:400; color:var(--muted); margin-top:2px; white-space:nowrap; }
+  .lpinline::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
+  .lpinline.err { color:var(--neg); } .lpinline.err::before { background:var(--neg); }
   /* ---------- Évolution vs indices ---------- */
   .evopanel { padding:4px 16px 14px; margin-bottom:16px; min-width:0; }
   .evohead { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin-top:10px; }
@@ -523,14 +526,11 @@
   }
   @media (max-width:720px) {
     .wrap { padding:10px 10px 40px; }
-    .actions .lbl { display:none; }
-    .actions { gap:6px; flex-wrap:nowrap; min-width:0; }
-    .brand { min-width:0; } .brand h1 { white-space:nowrap; font-size:18px; } .brand .muted { display:none; }
-    .top { gap:8px; } .logo, .logo svg { width:34px; height:34px; } .actions .btn.iconic { padding:7px 8px; }
-    .actions .lastprice { display:none; }
-    .lpbrand { display:block !important; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .lpbrand::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
-    .lpbrand.err { color:var(--neg); } .lpbrand.err::before { background:var(--neg); }
+    .actions .lbl, .actions .lastprice { display:none; }
+    .lpinline { display:block !important; overflow:hidden; text-overflow:ellipsis; }
+    .ovtools { flex-wrap:nowrap; } .ovtools > div:first-child { min-width:0; }
+    .ovtools .seg { flex:none; } .ovtools .seg button { padding:6px 10px; }
+    .lpinline .lpw { display:none; } .lpinline .lpm { display:inline; }
     .saved { position:fixed; top:8px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--border);
              padding:4px 10px; border-radius:999px; z-index:20; pointer-events:none; }
     .actions .btn { padding:8px 10px; }
@@ -791,7 +791,6 @@
     <div class="brand">
       <h1>Mon PEA</h1>
       <div class="muted">Suivi de portefeuille</div>
-      <div class="lpbrand" id="lastPriceM" aria-hidden="true"></div>
     </div>
     <div class="actions">
       <span class="saved" id="savedFlag" aria-live="polite"></span>
@@ -1494,8 +1493,8 @@ function renderHeaderInfo() {
     const dates = data.instruments.map(i => i.priceDate).filter(Boolean).sort();
     lp.innerHTML = '<span class="lpw">Dernier c</span><span class="lpm">C</span>ours : ' + (dates.length ? fmtDate(dates.at(-1)) : '—');
   }
-  const lpm = document.getElementById('lastPriceM');   // copie affichée sous le titre sur téléphone
-  lpm.innerHTML = lp.innerHTML; lpm.className = 'lpbrand' + (lp.classList.contains('err') ? ' err' : '');
+  const lpm = document.getElementById('lastPriceM');   // copie affichée au-dessus des positions sur téléphone
+  if (lpm) { lpm.innerHTML = lp.innerHTML; lpm.className = 'lpinline' + (lp.classList.contains('err') ? ' err' : ''); }
   document.getElementById('btnRefresh').classList.toggle('busy', sheet.busy);
   document.getElementById('exportInfo').textContent = data.settings.lastExport
     ? `Dernier export : ${fmtDate(data.settings.lastExport)}` : 'Aucun export pour l\'instant.';
@@ -2125,7 +2124,7 @@ function renderOverview() {
   el.innerHTML = `
     ${chart}
     <div class="ovtools">
-      <h2>${P.positions.length} position${P.positions.length > 1 ? 's' : ''}</h2>
+      <div><h2>${P.positions.length} position${P.positions.length > 1 ? 's' : ''}</h2><div class="lpinline" id="lastPriceM">${document.getElementById('lastPrice').innerHTML}</div></div>
       <div class="seg" role="group" aria-label="Filtrer par type">
         ${[['all', 'Tout'], ['ETF', 'ETF'], ['Action', 'Actions']].map(([k, l]) => `<button data-filter="${k}" class="${ui.pos.filter === k ? 'on' : ''}" aria-pressed="${ui.pos.filter === k}">${l}</button>`).join('')}
       </div>
