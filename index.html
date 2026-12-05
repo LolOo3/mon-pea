@@ -697,6 +697,9 @@
   .mktape { margin-top:8px; min-height:46px; }
   .mkcal { margin-top:10px; height:520px; }
   .mkwidget .tradingview-widget-container, .mkwidget .tradingview-widget-container__widget { height:100%; }
+  /* Mode sombre : l'iframe TradingView ne déclare pas de schéma de couleurs ; si la page est en « dark » et l'iframe en « normal »,
+     le navigateur lui peint un fond blanc opaque. On aligne le schéma de l'iframe pour garder le fond transparent. */
+  .mkwidget, .mkwidget iframe { color-scheme:normal; background:transparent; }
   .mknews ul { list-style:none; margin:10px 0 0; padding:0; }
   .mknews li { padding:10px 0; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:3px; }
   .mknews li:first-child { border-top:0; }
