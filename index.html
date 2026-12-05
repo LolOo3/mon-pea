@@ -818,8 +818,7 @@
   .lntv { height:300px; color-scheme:normal; } .lntv iframe { color-scheme:normal; }
   .lntv .tradingview-widget-container, .lntv .tradingview-widget-container__widget { height:100%; width:100%; }
   .lnchfoot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:4px; } .lnchfoot .lnhide + .lnhide { margin-left:10px; } .lnchfoot .lnsrc { text-align:left; margin:0; } .lnchfoot > span:last-child { white-space:nowrap; }
-  body.lnchfull .lnchartbox { position:fixed; inset:0; z-index:200; border-radius:0; display:flex; flex-direction:column; padding:10px; }
-  body.lnchfull .lntv { flex:1; height:auto; }
+
   .lnsrc { font-size:11px; color:var(--muted); text-align:right; margin-top:2px; }
   .btn.sm { padding:4px 12px; font-size:13px; margin-left:auto; }
   .lnfiche > summary { cursor:pointer; list-style:none; display:flex; align-items:center; }
@@ -2338,7 +2337,6 @@ function openLine(ticker, type, preset) {
 }
 function closeLine() {
   if (!ln) return;
-  document.body.classList.remove('lnchfull');
   if (opInLine()) leaveModalForm();
   ln = null;
   lineModal.hidden = true;
@@ -2394,11 +2392,14 @@ function mountLnChart(ins) {
   }
   slot.innerHTML = `<div class="lnchartbox"><div class="lntv"></div>
     <div class="lnchfoot"><span class="lnsrc" title="${esc(sym)} · graphique vide ? Renseigne le « Code TradingView » dans la fiche du titre.">TradingView · ~15 min</span>
-    <span><button type="button" class="lnhide" data-ln="chartfull" title="Plein écran">⤢ Agrandir</button><button type="button" class="lnhide" data-ln="chartoff">Masquer ▴</button></span></div></div>`;
+    <span><button type="button" class="lnhide" data-ln="chartoff">Masquer ▴</button></span></div></div>`;
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
-  mkWidget(slot.querySelector('.lntv'), 'advanced-chart', { autosize: true, symbol: sym, interval: '60', range: '5D', timezone: 'Europe/Paris', theme: dark ? 'dark' : 'light', style: '1',
-    locale: 'fr', withdateranges: true, allow_symbol_change: false, hide_side_toolbar: true, save_image: false, calendar: false,
-    backgroundColor: v('--panel'), gridColor: v('--border'), support_host: 'https://www.tradingview.com' });
+  const acc = v('--accent') || '#2f9e8f', name = (ins && ins.name) || ln.ticker;
+  mkWidget(slot.querySelector('.lntv'), 'symbol-overview', { symbols: [[name, sym + '|3M']], chartOnly: false, autosize: true, width: '100%', height: '100%', locale: 'fr',
+    colorTheme: dark ? 'dark' : 'light', isTransparent: true, chartType: 'area', lineWidth: 2, lineType: 0, showVolume: false, showMA: false, hideDateRanges: false,
+    hideMarketStatus: true, hideSymbolLogo: true, scalePosition: 'right', scaleMode: 'Normal', fontSize: '10', noTimeScale: false, valuesTracking: '1',
+    changeMode: 'price-and-percent', dateRanges: ['1d|1', '1m|30', '3m|60', '12m|1D', '60m|1W', 'all|1M'],
+    lineColor: acc, topColor: acc + '40', bottomColor: acc + '00', gridLineColor: v('--border'), backgroundColor: v('--panel') });
 }
 function renderLine() {
   if (!ln) return;
@@ -2525,13 +2526,11 @@ lineModal.addEventListener('click', e => {
   else if (b.dataset.opdel) deleteOp(b.dataset.opdel);
   else if (b.dataset.ln === 'save') saveLine();
   else if (b.dataset.ln === 'delpos') deletePosition(ln.ticker);
-  else if (b.dataset.ln === 'chart' || b.dataset.ln === 'chartoff') { ln.chartOpen = b.dataset.ln === 'chart'; document.body.classList.remove('lnchfull'); renderLine(); }
-  else if (b.dataset.ln === 'chartfull') { const on = document.body.classList.toggle('lnchfull'); b.textContent = on ? '✕ Réduire' : '⤢ Agrandir'; }
+  else if (b.dataset.ln === 'chart' || b.dataset.ln === 'chartoff') { ln.chartOpen = b.dataset.ln === 'chart'; renderLine(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || !ln) return;
   e.preventDefault();
-  if (document.body.classList.contains('lnchfull')) { document.body.classList.remove('lnchfull'); const fb = document.querySelector('[data-ln="chartfull"]'); if (fb) fb.textContent = '⤢ Agrandir'; return; }
   if (opInLine()) leaveModalForm(); else closeLine();
 });
 
