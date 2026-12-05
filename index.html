@@ -482,6 +482,38 @@
   .anbar .lg { overflow-wrap:break-word; line-height:1.25; min-width:0; }
   .anbar .wcell { min-width:0; }
   .annote { margin:10px 2px 16px; }
+  /* Analyses allégées (déc. 2026) */
+  .anmain { padding:16px; margin-bottom:14px; }
+  .antop { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px 16px; margin-bottom:14px; }
+  .anseg { border-radius:999px; background:var(--hover); border:0; padding:3px; }
+  .anseg button { border-radius:999px; padding:6px 16px; color:var(--muted); }
+  .anseg button + button { border-left:0; }
+  .anseg button.on { background:var(--panel); color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.08); }
+  .anchks { font-size:13px; }
+  .anbody2 { display:grid; grid-template-columns:170px minmax(0, 1fr); gap:24px; align-items:center; }
+  .anbody2 .donut { width:170px; height:170px; }
+  .antbl table { width:100%; border-collapse:collapse; font-size:14px; }
+  .antbl th { font-size:12px; font-weight:500; color:var(--muted); text-align:left; padding:0 6px 4px; }
+  .antbl td { padding:8px 6px; border-top:1px solid var(--border); }
+  .antbl tbody tr { cursor:pointer; }
+  .antbl tbody tr:hover td, .antbl tbody tr.hover td, .antbl tbody tr.on td { background:var(--hover); }
+  .antbl tbody tr.on td:first-child { font-weight:600; }
+  .antbl .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .antbl .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--c); margin-right:8px; }
+  .gappill { font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; }
+  .gappill.lo { background:var(--t1); color:var(--t1i); } .gappill.hi { background:var(--t2); color:var(--t2i); } .gappill.ok { background:var(--hover); color:var(--muted); }
+  .panel.invest { padding:0; }
+  .invhead { all:unset; box-sizing:border-box; width:100%; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px; cursor:pointer; }
+  .invhead b { display:block; font-size:16px; } .invhead .sub { display:block; margin-top:2px; }
+  .invchev { color:var(--accent); font-weight:600; white-space:nowrap; }
+  .panel.invest.open { padding-bottom:16px; } .invest.open > .fgrid, .invest.open > #anResult { padding:0 16px; }
+  @media (max-width:720px) {
+    .anbody2 { grid-template-columns:minmax(0, 1fr); gap:10px; justify-items:center; }
+    .anbody2 .antbl { width:100%; }
+    .anbody2 .donut { width:140px; height:140px; }
+    .antbl .amt { display:none; }
+    .antop .anchks { order:2; }
+  }
   .invest { padding:16px; }
   .invest h3 { margin:0; font-size:16px; }
   .invest > .sub { margin:2px 0 0; }
@@ -1727,7 +1759,9 @@ let opInModal = false, tabFormBackup = null, opModalHost = 'lnOpHost';
 const opHost = () => document.getElementById(opInModal ? opModalHost : 'view-operation');
 const opInLine = () => opInModal && opModalHost === 'lnOpHost';
 const opInCash = () => opInModal && opModalHost === 'cashOpHost';
-const opTypes = () => opForm.lockTicker ? LINE_TYPES : opForm.cash ? CASH_TYPES : TYPE_ORDER.includes(opForm.type) ? TYPE_ORDER : [...TYPE_ORDER, opForm.type];
+// Onglet Opération : seulement Achat et Versement espèces (vente, dividende : fenêtre de la ligne ; retrait, frais : fenêtre Espèces)
+const OP_TAB_TYPES = ['achat', 'versement'];
+const opTypes = () => opForm.lockTicker ? LINE_TYPES : opForm.cash ? CASH_TYPES : OP_TAB_TYPES.includes(opForm.type) ? OP_TAB_TYPES : [...OP_TAB_TYPES, opForm.type];
 
 const isNewTicker = () => opForm.type === 'achat' && opForm.v.ticker === '__new';
 function currentOp() {
@@ -1827,7 +1861,7 @@ function renderOpForm() {
       const orig = data.journal.find(o => o.id === editId);
       return `<div class="editinfo"><span class="opb ${type}">${type === 'solde' ? 'Correction du solde' : OP_LABELS[type]}</span>${orig ? `<span class="sub">Avant : ${orig.ticker ? `<b>${esc(orig.ticker)}</b> · ` : ''}${opDesc(orig)}</span>` : ''}</div>`;
     })() : (() => {
-      const btn = t => `<button type="button" data-type="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'solde' ? 'Corriger le solde' : OP_LABELS[t]}</button>`;
+      const btn = t => `<button type="button" data-type="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'solde' ? 'Corriger le solde' : t === 'versement' && !opForm.cash && !opForm.lockTicker ? 'Versement espèces' : OP_LABELS[t]}</button>`;
       // Une seule rangée de pastilles (titres | espèces), sans étiquettes de groupe
       const tit = types.filter(t => !CASH_TYPES.includes(t)), esp = types.filter(t => CASH_TYPES.includes(t));
       return `<div class="tpills" role="group" aria-label="Type d'opération">${tit.map(btn).join('')}${tit.length && esp.length ? '<span class="tsep" aria-hidden="true"></span>' : ''}${esp.map(btn).join('')}</div>`;
@@ -1908,7 +1942,7 @@ function updatePreview() {
 }
 
 function resetOpForm(keepDate) {
-  opForm = freshOpForm(TYPE_ORDER.includes(opForm.type) ? opForm.type : 'achat', keepDate);
+  opForm = freshOpForm(OP_TAB_TYPES.includes(opForm.type) ? opForm.type : 'achat', keepDate);
 }
 
 function submitOp() {
@@ -2879,23 +2913,25 @@ function donutSvg(groups, key) {
   return `<svg class="donut" viewBox="0 0 160 160" role="img" aria-label="Répartition">${'<circle class="track" r="60" cx="80" cy="80"></circle>'}<g transform="rotate(-90 80 80)">${segs}</g>${center}</svg>`;
 }
 
-function anPanel(key, title) {
+// Une seule répartition à la fois (Type / Secteur / Zone) : anneau + tableau actuel / cible / écart / montant
+const AN_UNIT = { type: ['type', 'types'], sector: ['secteur', 'secteurs'], geo: ['zone', 'zones'] };
+function anPanel(key) {
   const A = anAlloc(key);
   const sel = A.groups[an.sel[key]];
-  const legend = A.groups.map((g, i) => `<li class="${anCls(g, i)}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" tabindex="0" role="button" aria-pressed="${an.sel[key] === i}">
-      <span class="dot"></span><span class="lg">${esc(g.label)}</span><span class="num">${fmtEur(g.value, 0)}</span><b class="num">${nf(g.pct, 1)} %</b></li>`).join('');
+  const nT = A.groups.filter(g => !g.cash).length, unit = AN_UNIT[key];
+  const gapCell = g => {
+    if (g.cash || !g.target) return '<span class="sub">—</span>';
+    const d = g.pctTitles - g.target, c = Math.abs(d) <= 2 ? 'ok' : d < 0 ? 'lo' : 'hi';
+    return `<span class="gappill ${c}" title="${d < 0 ? 'À renforcer' : 'Au-dessus de la cible'}">${sgn(d)}${nf(Math.abs(d), 1)}</span>`;
+  };
+  const rows = A.groups.map((g, i) => `<tr class="${anCls(g, i)}${an.sel[key] === i ? ' on' : ''}" data-seg="${key}:${i}" tabindex="0" role="button" aria-pressed="${an.sel[key] === i}">
+      <td><span class="dot"></span>${esc(g.label)}</td><td class="num"><b>${nf(g.pct, 1)} %</b></td>
+      <td class="num sub">${g.cash || !g.target ? '—' : nf(g.target, 0) + ' %'}</td><td class="num">${gapCell(g)}</td><td class="num sub amt">${fmtEur(g.value, 0)}</td></tr>`).join('');
   const detail = sel ? `<div class="andetail"><b>${esc(sel.label)}</b>${sel.merged ? ` <span class="sub">(${sel.merged.map(esc).join(', ')})</span>` : ''}
       ${sel.cash && !sel.sav ? '<div class="sub">Espèces disponibles sur le PEA.</div>' : `<ul>${sel.items.map(it => `<li><span>${esc(it.ticker)} <span class="sub">${esc(it.name)}</span></span><span class="num">${fmtEur(it.value, 0)}</span></li>`).join('')}</ul>`}</div>` : '';
-  const titled = A.groups.filter(g => !g.cash);
-  const scale = Math.max(1, ...titled.map(g => Math.max(g.pctTitles, g.target))) * 1.15;
-  const targets = titled.map(g => `<div class="anbar"><span class="lg">${esc(g.label)}</span>${g.target ? weightCell(g.pctTitles, g.target, scale) : `<div class="wcell"><div class="wtext"><span>${nf(g.pctTitles, 1)} %</span><span class="sub">pas de cible</span></div></div>`}</div>`).join('');
-  return `<section class="panel anpanel">
-    <h3>${title}</h3>
-    <div class="anwrap">
-      <div><div class="anbody">${donutSvg(A.groups, key)}<ul class="legend2">${legend}</ul></div>${detail}</div>
-      <div><h4>Actuel / cible <span class="sub">sur la valeur des titres</span></h4><div class="anbars">${targets}</div></div>
-    </div>
-  </section>`;
+  const svg = donutSvg(A.groups, key).replace(/<text x="80" y="76" class="dc1">\d+<\/text><text x="80" y="96" class="dc2">groupes?<\/text>/,
+    `<text x="80" y="76" class="dc1">${nT}</text><text x="80" y="96" class="dc2">${nT > 1 ? unit[1] : unit[0]}</text>`);
+  return `<div class="anbody2">${svg}<div class="antbl"><table><thead><tr><th></th><th class="num">Actuel</th><th class="num">Cible</th><th class="num">Écart</th><th class="num amt">Montant</th></tr></thead><tbody>${rows}</tbody></table>${detail}</div></div>`;
 }
 
 function investHtml() {
@@ -2939,23 +2975,28 @@ function renderAnalysis() {
   }
   for (const [k] of AN_KEYS) if (an.sel[k] != null && an.sel[k] >= anAlloc(k).groups.length) delete an.sel[k];
   const cashStr = numStr(Math.max(0, Math.floor(P.totals.cash * 100) / 100));
-  el.innerHTML = `
-    <div class="ovtools">
-      <div class="anchks"><span class="sub">Inclure dans les anneaux :</span>
+  const key = AN_KEYS.some(([k]) => k === ui.an.key) ? ui.an.key : 'type';
+  const incl = `<div class="anchks"><span class="sub">Inclure :</span>
         <label class="chk"><input type="checkbox" id="anCash"${ui.an.withCash ? ' checked' : ''}> Espèces</label>
-        <label class="chk"><input type="checkbox" id="anSav"${ui.an.withSav ? ' checked' : ''}${data.savings.some(a => a.balance > 0) ? '' : ' disabled'}> Autres épargnes</label></div>
-      <div class="ovsum">Titres <b>${fmtEur(P.totals.value)}</b>${ui.an.withCash ? ` · espèces <b>${fmtEur(P.totals.cash)}</b>` : ''}${ui.an.withSav ? ` · autres épargnes <b>${fmtEur(data.savings.reduce((t, a) => t + Math.max(0, a.balance || 0), 0))}</b>` : ''}</div>
-    </div>
-    <div class="angrid">${AN_KEYS.map(([k, t]) => anPanel(k, t)).join('')}</div>
-    <p class="sub annote">Un ETF compte entièrement dans son secteur et sa zone (ex. un ETF Monde = « Monde », « Diversifié ») : son contenu détaillé n'est pas connu de l'application.</p>
-    <section class="panel invest">
-      <h3>J'ai une somme à investir</h3>
-      <p class="sub">Où la placer pour me rapprocher de mes poids cibles ?</p>
-      <div class="fgrid">
+        <label class="chk"><input type="checkbox" id="anSav"${ui.an.withSav ? ' checked' : ''}${data.savings.some(a => a.balance > 0) ? '' : ' disabled'}> Autres épargnes</label></div>`;
+  el.innerHTML = `
+    <section class="panel anmain">
+      <div class="antop">
+        <div class="seg anseg" role="group" aria-label="Répartition">${AN_KEYS.map(([k]) => `<button type="button" data-ankey="${k}" class="${k === key ? 'on' : ''}" aria-pressed="${k === key}">${{ type: 'Type', sector: 'Secteur', geo: 'Zone' }[k]}</button>`).join('')}</div>
+        ${incl}
+      </div>
+      ${anPanel(key)}
+    </section>
+    <section class="panel invest${an.investOpen ? ' open' : ''}">
+      <button type="button" class="invhead" data-an="toggle" aria-expanded="${!!an.investOpen}">
+        <span><b>J'ai une somme à investir</b><span class="sub">Où placer ${P.totals.cash > 0.005 ? `mes ${fmtEur(P.totals.cash)} d'espèces` : 'une somme'} pour me rapprocher de mes cibles ?</span></span>
+        <span class="invchev">${an.investOpen ? 'Fermer' : 'Calculer ›'}</span>
+      </button>
+      ${an.investOpen ? `<div class="fgrid">
         ${field('a.amount', 'Montant à investir (€)', an.amount === null ? cashStr : an.amount, { mode: 'decimal', cls: 'full', hint: `Espèces disponibles : ${fmtEur(P.totals.cash)}`, after: '<button type="button" class="btn" data-an="cash" title="Reprendre le montant des espèces disponibles">Mes espèces</button>' })}
         ${field('a.fee', 'Frais par achat (€, facultatif)', an.fee, { mode: 'decimal', ph: '0', hint: 'Comptés une fois par titre acheté' })}
       </div>
-      <div id="anResult">${investHtml()}</div>
+      <div id="anResult">${investHtml()}</div>` : ''}
     </section>`;
 }
 
@@ -2975,9 +3016,11 @@ function anSelect(segEl) {
   const [k, i] = segEl.dataset.seg.split(':');
   an.sel[k] = an.sel[k] === +i ? undefined : +i;
   renderAnalysis();
-  anView.querySelector(`.legend2 [data-seg="${k}:${i}"]`)?.focus({ preventScroll: true });
+  anView.querySelector(`.antbl [data-seg="${k}:${i}"]`)?.focus({ preventScroll: true });
 }
 anView.addEventListener('click', e => {
+  const kb = e.target.closest('[data-ankey]');
+  if (kb) { ui.an.key = kb.dataset.ankey; saveUi(); return renderAnalysis(); }
   const seg = e.target.closest('[data-seg]');
   if (seg) return anSelect(seg);
   const b = e.target.closest('[data-invbuy],[data-an]');
@@ -2986,9 +3029,10 @@ anView.addEventListener('click', e => {
     const fee = an.fee === '' ? '' : an.fee;
     openLine(b.dataset.invbuy, 'achat', { qty: b.dataset.qty, fees: fee });
   } else if (b.dataset.an === 'cash') { an.amount = null; renderAnalysis(); }
+  else if (b.dataset.an === 'toggle') { an.investOpen = !an.investOpen; renderAnalysis(); }
 });
 anView.addEventListener('keydown', e => {
-  const seg = e.target.closest && e.target.closest('li[data-seg]');
+  const seg = e.target.closest && e.target.closest('li[data-seg], tr[data-seg]');
   if (seg && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); anSelect(seg); }
 });
 // Survol : la part et sa ligne de légende s'éclairent ensemble (sans redessiner)
