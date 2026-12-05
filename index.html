@@ -667,6 +667,9 @@
   .editinfo .opb { font-size:12px; padding:3px 10px; }
   #lnTop:empty, #lnBottom:empty { display:none; }
   #lnOpHost:not(:empty) { margin-top:0; }
+  .welcome h2 { margin:0 0 6px; font-size:20px; }
+  .startsteps { text-align:left; max-width:520px; margin:0 auto 16px; padding-left:22px; line-height:1.6; color:var(--muted); }
+  .startsteps b { color:var(--text); }
   .tgroups { display:flex; flex-wrap:wrap; gap:8px 18px; }
   .tgroup { display:flex; flex-direction:column; gap:4px; }
   .opcard .fgrid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
@@ -854,9 +857,9 @@
     </section>
     <section>
       <h3>Zone sensible</h3>
-      <p>« Réinitialiser » efface toutes les données de ce navigateur (un export est fait juste avant). « Données d'exemple » remplace vos données par le portefeuille fictif de démonstration.</p>
+      <p>« Tout remettre à zéro » efface toutes les données de ce navigateur (une sauvegarde est téléchargée juste avant). « Données d'exemple » remplace vos données par un portefeuille fictif, pour découvrir l'appli.</p>
       <div class="row-btns">
-        <button class="btn danger" id="btnReset">Réinitialiser</button>
+        <button class="btn danger" id="btnReset">Tout remettre à zéro</button>
         <button class="btn" id="btnSample">Données d'exemple</button>
       </div>
     </section>
@@ -1208,12 +1211,12 @@ let data, P;   // données et portefeuille calculé
 function loadData() {
   let raw = null;
   try { raw = localStorage.getItem(DATA_KEY); } catch (e) { storageOk = false; }
-  if (!raw) return sampleData();
+  if (!raw) return emptyData();   // v4 : nouvel appareil / nouvelle personne → tout à zéro
   try { return migrate(JSON.parse(raw)); }
   catch (e) {
     loadError = e.message;
     storageOk = false;   // on n'écrase pas les données existantes illisibles
-    return sampleData();
+    return emptyData();
   }
 }
 
@@ -1891,7 +1894,12 @@ function renderOverview() {
   if (!el) return;
   const chart = '<div id="evoSlot"></div>';
   if (!P.positions.length) {
-    el.innerHTML = `${chart}<div class="panel empty"><p>Aucune position ouverte pour l'instant.</p><button class="btn primary" data-newbuy="1">＋ Saisir un premier achat</button></div>${closedHtml()}`;
+    const fresh = !data.journal.length;
+    el.innerHTML = `${chart}<div class="panel empty welcome">${fresh ? `<h2>Bienvenue 👋</h2>
+      <p>Tout est à zéro. Pour démarrer :</p>
+      <ol class="startsteps"><li><b>Versement</b> : l'argent versé sur votre PEA (onglet Opération ou carte Espèces).</li><li><b>Achat</b> : vos titres (« Nouveau titre… » pour créer la fiche).</li><li>Facultatif : le lien de votre feuille Google dans ⚙️ Paramètres pour les cours.</li></ol>
+      <div class="row-btns" style="justify-content:center"><button class="btn primary" data-newdep="1">＋ Premier versement</button><button class="btn" data-newbuy="1">＋ Premier achat</button><button class="btn" data-sample="1">Voir un exemple</button></div>`
+      : `<p>Aucune position ouverte pour l'instant.</p><button class="btn primary" data-newbuy="1">＋ Saisir un achat</button>`}</div>${closedHtml()}`;
     renderEvo();
     return;
   }
@@ -2151,11 +2159,13 @@ const ovView = document.getElementById('view-overview');
 ovView.addEventListener('click', e => {
   const ev = e.target.closest('[data-evo]');
   if (ev) return evoClick(ev);
-  const b = e.target.closest('[data-sort],[data-filter],[data-newbuy]');
+  const b = e.target.closest('[data-sort],[data-filter],[data-newbuy],[data-newdep],[data-sample]');
   if (b) {
     if (b.dataset.sort) { const k = b.dataset.sort; ui.pos.sort = { k, dir: ui.pos.sort.k === k ? -ui.pos.sort.dir : (k === 'name' ? 1 : -1) }; saveUi(); renderOverview(); }
     else if (b.dataset.filter) { ui.pos.filter = b.dataset.filter; saveUi(); renderOverview(); }
     else if (b.dataset.newbuy) startNewOp('achat', '');
+    else if (b.dataset.newdep) startNewOp('versement', '');
+    else if (b.dataset.sample) document.getElementById('btnSample').click();
     return;
   }
   if (e.target.closest('summary')) return;
@@ -2274,6 +2284,8 @@ function renderCash() {
         <button class="btn" data-cashreset="zero"${Math.abs(t.cash) < 0.005 ? ' disabled title="Le solde est déjà à 0 €"' : ''}>Mettre à 0 €</button>
         <div><b>Effacer tous les mouvements</b><div class="sub">Supprime les ${moves.filter(o => !o.auto).length} versements, retraits, frais et corrections. Les opérations sur titres sont gardées${data.settings.autoTopUp !== false ? ' ; leurs achats seront couverts par des versements automatiques' : ' et le plafond repart de 0'}.</div></div>
         <button class="btn danger" data-cashreset="wipe"${moves.some(o => !o.auto) ? '' : ' disabled'}>Tout effacer</button>
+        <div><b>Repartir de zéro (tout le portefeuille)</b><div class="sub">Efface titres, opérations, espèces, plafond, autres épargnes et DCA. Une sauvegarde est téléchargée avant.</div></div>
+        <button class="btn danger" data-cashreset="all">Tout remettre à zéro</button>
       </div></details>`;
 }
 const CASH_TYPES = ['versement', 'retrait', 'frais', 'solde'];
@@ -2333,7 +2345,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && cashOpen()
 document.getElementById('view-cash').addEventListener('click', e => {
   const b = e.target.closest('[data-newop],[data-opedit],[data-opdel],[data-cashreset]');
   if (!b) return;
-  if (b.dataset.cashreset) cashReset(b.dataset.cashreset);
+  if (b.dataset.cashreset === 'all') fullReset();
+  else if (b.dataset.cashreset) cashReset(b.dataset.cashreset);
   else if (b.dataset.newop) startNewOp(b.dataset.newop, '');
   else if (b.dataset.opedit) startEdit(b.dataset.opedit);
   else deleteOp(b.dataset.opdel);
@@ -3573,12 +3586,20 @@ document.getElementById('fileImport').addEventListener('change', e => {
   file.text().then(importText);
   e.target.value = '';
 });
-document.getElementById('btnReset').addEventListener('click', () => {
-  if (!confirm('Effacer toutes les données de ce navigateur ?\n\nUne copie va être téléchargée juste avant (fichier « …-avant-reinitialisation.json »).')) return;
+/** Tout remettre à zéro : titres, opérations, espèces, plafond, autres épargnes, DCA. Seul le lien Google Sheets est gardé. */
+function fullReset() {
+  if (!confirm('Tout remettre à zéro ?\n\nTitres, opérations, espèces, plafond, autres épargnes et réglages DCA seront effacés de ce navigateur (le lien Google Sheets est gardé).\n\nUne copie de sauvegarde va être téléchargée juste avant (fichier « …-avant-reinitialisation.json »).')) return;
   exportData('-avant-reinitialisation');
-  const d = emptyData(); d.settings.lastExport = todayIso();
+  const d = emptyData(); d.settings.lastExport = todayIso(); d.settings.sheetUrl = data.settings.sheetUrl || '';
+  try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+  hist = null;
+  if (cashOpen()) closeCash();
+  if (ln) closeLine();
   replaceData(d);
-});
+  showTab('overview');
+  toast('Tout est à zéro. Une sauvegarde a été téléchargée.');
+}
+document.getElementById('btnReset').addEventListener('click', fullReset);
 document.getElementById('btnSample').addEventListener('click', () => {
   if (!confirm('Remplacer vos données par le portefeuille d\'exemple ?\n\nExportez d\'abord vos données si vous voulez les garder.')) return;
   replaceData(sampleData());
@@ -4116,7 +4137,7 @@ function runTests() {
    ===================================================================== */
 applyTheme(document.documentElement.dataset.theme);
 showTab(ui.tab);
-data = loadData();
+data = TEST_MODE ? sampleData() : loadData();   // les tests d'affichage tournent sur l'exemple, sans toucher aux données
 if (storageOk && !TEST_MODE) { try { if (!localStorage.getItem(DATA_KEY)) localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (e) {} }
 refreshAll();
 if (TEST_MODE) runTests();
