@@ -528,7 +528,8 @@
     .kpi .val { font-size:17px; }
     .kpi .sub .sep { display:none; }
     .kpi .sub .p { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    nav.tabs { position:sticky; top:0; background:var(--bg); z-index:5; margin:0 -10px 12px; padding:0 6px; }
+    .tabswrap { position:sticky; top:0; background:var(--bg); z-index:5; margin:0 -10px 12px; }
+    nav.tabs { margin:0; padding:0 6px; }
     .tab { padding:10px 11px; }
     .opcard { padding:14px; }
     .types { grid-auto-flow:row; grid-template-columns:repeat(3, 1fr); width:100%; }
@@ -649,6 +650,15 @@
   /* Boutons Annuler : teinte sable, pour les distinguer de l'action principale */
   [data-action="cancelEdit"], [data-sv="cancel"], .btn.cancel { background:var(--t2); color:var(--act-t); border-color:color-mix(in srgb, var(--t2i) 35%, transparent); font-weight:600; }
   [data-action="cancelEdit"]:hover, [data-sv="cancel"]:hover, .btn.cancel:hover { background:color-mix(in srgb, var(--t2i) 22%, var(--t2)); }
+  .tabswrap { position:relative; margin-bottom:16px; }
+  .tabswrap nav.tabs { margin-bottom:0; }
+  .tabarrow { display:none; position:absolute; top:50%; transform:translateY(-50%); z-index:2; width:30px; height:30px; border-radius:50%;
+              border:1px solid var(--border); background:var(--panel); color:var(--accent); font-size:20px; line-height:1; box-shadow:var(--shadow); cursor:pointer; padding:0; }
+  .tabarrow.l { left:2px; } .tabarrow.r { right:2px; }
+  .tabswrap.more-r .tabarrow.r, .tabswrap.more-l .tabarrow.l { display:grid; place-items:center; }
+  .tabswrap.more-r nav.tabs { -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); }
+  .tabswrap.more-l nav.tabs { -webkit-mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); }
+  .tabswrap.more-l.more-r nav.tabs { -webkit-mask-image:linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
   .tgroups { display:flex; flex-wrap:wrap; gap:8px 18px; }
   .tgroup { display:flex; flex-direction:column; gap:4px; }
   .opcard .fgrid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
@@ -752,7 +762,11 @@
   </section>
 
   <!-- ================= Onglets ================= -->
-  <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
+  <div class="tabswrap" id="tabsWrap">
+    <button class="tabarrow l" id="tabsL" aria-label="Onglets précédents" tabindex="-1">‹</button>
+    <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
+    <button class="tabarrow r" id="tabsR" aria-label="Onglets suivants" tabindex="-1">›</button>
+  </div>
   <main id="panels"></main>
 </div>
 
@@ -881,12 +895,25 @@ function showTab(id, focus = false) {
     document.getElementById('panel-' + t.id).hidden = !on;
     if (on) {
       btn.scrollIntoView({ block:'nearest', inline:'nearest' });
+      setTimeout(tabsHint, 350);
       if (focus) btn.focus();
     }
   }
   ui.tab = id; saveUi();
   if (id === 'dca' && typeof P !== 'undefined' && P) renderDca();   // graphiques dessinés à la largeur réelle
 }
+
+// Indique que la barre d'onglets défile : fondu + flèche du côté où il reste des onglets
+function tabsHint() {
+  const w = document.getElementById('tabsWrap'), max = tabsEl.scrollWidth - tabsEl.clientWidth;
+  w.classList.toggle('more-l', tabsEl.scrollLeft > 4);
+  w.classList.toggle('more-r', tabsEl.scrollLeft < max - 4);
+}
+tabsEl.addEventListener('scroll', tabsHint, { passive: true });
+addEventListener('resize', tabsHint);
+document.getElementById('tabsL').addEventListener('click', () => tabsEl.scrollBy({ left: -tabsEl.clientWidth * 0.7, behavior: 'smooth' }));
+document.getElementById('tabsR').addEventListener('click', () => tabsEl.scrollBy({ left: tabsEl.clientWidth * 0.7, behavior: 'smooth' }));
+setTimeout(tabsHint, 0);
 
 tabsEl.addEventListener('click', e => {
   const b = e.target.closest('.tab');
@@ -1509,7 +1536,7 @@ function renderOpForm() {
   <div class="panel opcard">
     <div class="ophead">
       <h2>${title}</h2>
-      ${editing || lockTicker || opForm.returnTo || opInModal ? `<button type="button" class="btn" data-action="cancelEdit">${editing ? 'Annuler la modification' : 'Annuler'}</button>` : ''}
+      <button type="button" class="btn" data-action="cancelEdit">${editing ? 'Annuler la modification' : 'Annuler'}</button>
     </div>
     ${(() => {
       const btn = t => `<button type="button" data-type="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'solde' ? 'Corriger le solde' : OP_LABELS[t]}</button>`;
@@ -1720,7 +1747,7 @@ function onOpClick(e) {
     if (opInModal) return leaveModalForm();
     const back = opForm.returnTo;
     resetOpForm(); renderOpForm();
-    if (back) goBack(back);
+    goBack(back || 'overview');
   }
 }
 for (const host of [document.getElementById('view-operation'), document.getElementById('lnOpHost'), document.getElementById('cashOpHost')]) {
