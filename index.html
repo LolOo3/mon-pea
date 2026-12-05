@@ -251,7 +251,23 @@
   .fiche .fgrid { margin-top:10px; }
   .fiche .field input, .fiche .field select { background:var(--panel); }
   .ficheLinks { margin-top:8px; }
-  .preview { margin-top:16px; padding:12px 14px; border:1px dashed var(--border); border-radius:10px; font-size:13px; }
+  .preview { font-size:13px; }
+  .sumbox { margin-top:14px; padding:12px 14px; border-radius:14px; background:var(--t1); }
+  .sumbox:not(.withcash):has(.preview[hidden]) { display:none; }
+  .sumbox .preview dt.big { align-self:center; } .sumbox .preview dd.big .pruhl { font-size:19px; }
+  .sumbox .usecash { display:flex; flex-wrap:wrap; align-items:center; width:100%; gap:4px 8px; font-size:13.5px; white-space:nowrap; }
+  .sumbox .preview:not([hidden]) + .usecash { margin-top:10px; padding-top:10px; border-top:1px solid color-mix(in srgb, var(--t1i) 25%, transparent); }
+  .sumbox .usecash .sub { margin-left:auto; text-align:right; }
+  .sumbox .usecash input { width:18px; height:18px; accent-color:var(--accent); }
+  .tpills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .tpills button { font:inherit; font-size:14px; padding:7px 14px; border-radius:999px; border:1px solid var(--border); background:var(--panel); color:var(--muted); cursor:pointer; }
+  .tpills button:hover { background:var(--hover); color:var(--text); }
+  .tpills button.on { background:var(--accent); border-color:var(--accent); color:var(--accent-text); font-weight:600; }
+  .tsep { width:1px; align-self:stretch; background:var(--border); margin:3px 4px; }
+  .formactions .ficheLinks { flex:1; margin:0; }
+  .opcard .fgrid:not(:has(.tickf)) .fa-q { order:1; } .opcard .fgrid:not(:has(.tickf)) .fa-p { order:2; }
+  .opcard .fgrid:not(:has(.tickf)) .fa-f { order:3; } .opcard .fgrid:not(:has(.tickf)) .fa-d { order:4; }
+  .poscard header .small { white-space:nowrap; }
   .preview dl { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin:0; }
   .preview dt { color:var(--muted); } .preview dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
   .opwarn:empty { display:none; }
@@ -723,12 +739,19 @@
   .startsteps b { color:var(--text); }
   .tgroups { display:flex; flex-wrap:wrap; gap:8px 18px; }
   .tgroup { display:flex; flex-direction:column; gap:4px; }
-  .opcard .fgrid { grid-template-columns:repeat(4, minmax(0, 1fr)); }
-  .opcard .fgrid .field.tickf, .opcard .fgrid .field.wide { grid-column:1 / -1; }
-  .opcard .fgrid .field.tickf select { max-width:460px; }
+  .opcard .fgrid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .opcard .fgrid .field.tickf { grid-column:span 2; }
+  .opcard .fgrid .field.wide { grid-column:1 / -1; }
   .ficheLinks { display:flex; flex-wrap:wrap; gap:6px 20px; }
   .preview[hidden] { display:none; }
-  @media (max-width:720px) { .opcard .fgrid { grid-template-columns:1fr 1fr; } .tgroups { flex-direction:column; } }
+  @media (max-width:720px) {
+    .opcard .fgrid { grid-template-columns:1fr 1fr; }
+    .opcard .fgrid .field.tickf, .opcard .fgrid .field.wide { grid-column:1 / -1; }
+    .opcard .fa-q { order:1; } .opcard .fa-p { order:2; } .opcard .fa-d { order:3; } .opcard .fa-f { order:4; } .opcard .field.wide { order:9; }
+    .tsep { display:none; }
+    .formactions .ficheLinks { flex:1 1 100%; }
+    .formactions [data-action="cancelEdit"] { flex:0 0 auto !important; }
+  }
   .lnpx { margin-left:10px; color:var(--text); font-weight:600; }
   .lnhero { display:flex; justify-content:space-between; align-items:flex-end; gap:10px 20px; flex-wrap:wrap; background:var(--panel); border-radius:14px; padding:12px 14px; margin-bottom:8px; }
   .lnhero > div { display:flex; flex-direction:column; gap:2px; } .lnhero .r { text-align:right; }
@@ -1769,20 +1792,22 @@ function renderOpForm() {
   const editing = !!editId;
   const hasTicker = !lockTicker && (NEEDS_TICKER.includes(type) || type === 'frais');
   const ins = data.instruments.find(i => i.ticker === v.ticker);
-  let fields = hasTicker ? field('v.ticker', type === 'frais' ? 'Titre (facultatif)' : 'Titre', '', { select: tickerOptions(), err: e.ticker, cls: 'full tickf' }) : '';
-  fields += field('v.date', 'Date', v.date, { type: 'date', err: e.date });
+  // Disposition allégée (déc. 2026) : titre + date, puis quantité × prix + frais ; résumé vert ; actions en bas
+  let fields = hasTicker ? field('v.ticker', type === 'frais' ? 'Titre (facultatif)' : 'Titre', '', { select: tickerOptions(), err: e.ticker, cls: 'tickf fa-t' }) : '';
+  fields += field('v.date', 'Date', v.date, { type: 'date', err: e.date, cls: 'fa-d' });
+  let useCash = '';
   if (TRADE.includes(type)) {
-    fields += field('v.qty', 'Quantité', v.qty, { mode: 'decimal', err: e.qty, hint: type === 'vente' ? ' ' : '', hintId: 'heldHint',
+    fields += field('v.qty', 'Quantité', v.qty, { mode: 'decimal', err: e.qty, hint: type === 'vente' ? ' ' : '', hintId: 'heldHint', cls: 'fa-q',
                      after: type === 'vente' ? '<button type="button" class="btn" data-action="sellAll" title="Toute la quantité détenue">Tout</button>' : '' });
-    fields += field('v.price', 'Prix unitaire (€)', v.price, { mode: 'decimal', err: e.price });
-    fields += field('v.fees', 'Frais (€)', v.fees, { mode: 'decimal', ph: '0', err: e.fees });
+    fields += field('v.price', 'Prix (€)', v.price, { mode: 'decimal', err: e.price, cls: 'fa-p' });
+    fields += field('v.fees', 'Frais (€)', v.fees, { mode: 'decimal', ph: '0', err: e.fees, cls: 'fa-f' });
     if (type === 'achat') {
       if (typeof v.useCash !== 'boolean') v.useCash = defaultUseCash();
-      fields += `<label class="chk usecash full"><input type="checkbox" name="v.useCash"${v.useCash ? ' checked' : ''}> Payer avec mes espèces <span class="sub">(disponible : ${fmtEur(Math.max(0, P.totals.cash))})</span></label>`;
+      useCash = `<label class="chk usecash"><input type="checkbox" name="v.useCash"${v.useCash ? ' checked' : ''}> Payer avec mes espèces <span class="sub" id="useCashFx">disponible : ${fmtEur(Math.max(0, P.totals.cash))}</span></label>`;
     }
   } else if (type === 'ajustement') {
-    fields += field('v.qty', 'Quantité détenue', v.qty, { mode: 'decimal', err: e.qty, hint: ' ', hintId: 'heldHint' });
-    fields += field('v.price', 'PRU (€, frais inclus)', v.price, { mode: 'decimal', err: e.price, hint: 'Indiqué par votre courtier' });
+    fields += field('v.qty', 'Quantité détenue', v.qty, { mode: 'decimal', err: e.qty, hint: ' ', hintId: 'heldHint', cls: 'fa-q' });
+    fields += field('v.price', 'PRU (€, frais inclus)', v.price, { mode: 'decimal', err: e.price, hint: 'Indiqué par votre courtier', cls: 'fa-p' });
   } else {
     fields += field('v.amount', { dividende: 'Montant reçu (€)', versement: 'Montant versé (€)', retrait: 'Montant retiré (€)', frais: 'Montant (€)', solde: 'Solde réel des espèces (€)' }[type], v.amount,
                     { mode: 'decimal', err: e.amount, hint: type === 'versement' ? `Plafond restant : ${fmtEur(P.totals.ceilingLeft, 0)}` : type === 'solde' ? `Solde calculé aujourd'hui : ${fmtEur(P.totals.cash)}` : '' });
@@ -1794,33 +1819,30 @@ function renderOpForm() {
   const showNewFiche = isNewTicker();
   const showFicheLink = !lockTicker && !showNewFiche && ins && type !== 'frais';
   const types = opTypes();
-  const title = editing ? `Modifier l'opération du ${fmtDate(data.journal.find(o => o.id === editId)?.date)}` : 'Nouvelle opération';
+  const title = editing ? `Modifier l'opération du ${fmtDate(data.journal.find(o => o.id === editId)?.date)}` : '';
   el.innerHTML = `
   <div class="panel opcard">
-    <div class="ophead">
-      <h2>${title}</h2>
-      <button type="button" class="btn" data-action="cancelEdit">${editing ? 'Annuler la modification' : 'Annuler'}</button>
-    </div>
+    ${title ? `<div class="ophead"><h2>${title}</h2></div>` : ''}
     ${editing ? (() => {
       const orig = data.journal.find(o => o.id === editId);
       return `<div class="editinfo"><span class="opb ${type}">${type === 'solde' ? 'Correction du solde' : OP_LABELS[type]}</span>${orig ? `<span class="sub">Avant : ${orig.ticker ? `<b>${esc(orig.ticker)}</b> · ` : ''}${opDesc(orig)}</span>` : ''}</div>`;
     })() : (() => {
       const btn = t => `<button type="button" data-type="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'solde' ? 'Corriger le solde' : OP_LABELS[t]}</button>`;
-      const grp = (label, list) => `<div class="tgroup">${label ? `<span class="sub">${label}</span>` : ''}<div class="types n${list.length}" role="group" aria-label="${label || 'Type d\'opération'}">${list.map(btn).join('')}</div></div>`;
-      if (lockTicker || opForm.cash) return grp('', types);
+      // Une seule rangée de pastilles (titres | espèces), sans étiquettes de groupe
       const tit = types.filter(t => !CASH_TYPES.includes(t)), esp = types.filter(t => CASH_TYPES.includes(t));
-      return `<div class="tgroups">${grp('Titres', tit)}${esp.length ? grp('Espèces', esp) : ''}</div>`;
+      return `<div class="tpills" role="group" aria-label="Type d'opération">${tit.map(btn).join('')}${tit.length && esp.length ? '<span class="tsep" aria-hidden="true"></span>' : ''}${esp.map(btn).join('')}</div>`;
     })()}
     ${OP_INTRO[type] ? `<p class="opintro">${OP_INTRO[type]}</p>` : ''}
     <form id="opForm" novalidate>
       <div class="fgrid">${fields}</div>
       ${showNewFiche ? ficheHtml(true) : ''}
       ${showFicheLink && opForm.ficheOpen ? ficheHtml(false) : ''}
-      ${!noteShown || (showFicheLink && !opForm.ficheOpen) ? `<div class="ficheLinks">${noteShown ? '' : '<button type="button" class="linkbtn" data-action="addNote">＋ Ajouter une note</button>'}${showFicheLink && !opForm.ficheOpen ? `<button type="button" class="linkbtn" data-action="toggleFiche">✎ Fiche de ${esc(ins.ticker)}</button>` : ''}</div>` : ''}
-      <div class="preview" id="opPreview"></div>
+      <div class="sumbox${useCash ? ' withcash' : ''}"><div class="preview" id="opPreview"></div>${useCash}</div>
       <div class="opwarn" id="opWarn"></div>
       <div class="formactions">
-        <button type="submit" class="btn primary">${editing ? 'Enregistrer les modifications' : `Enregistrer ${SUBMIT_LABEL[type]}`}</button>
+        <div class="ficheLinks">${noteShown ? '' : '<button type="button" class="linkbtn" data-action="addNote">＋ Note</button>'}${showFicheLink && !opForm.ficheOpen ? `<button type="button" class="linkbtn" data-action="toggleFiche">✎ Fiche ${esc(ins.ticker)}</button>` : ''}</div>
+        <button type="button" class="btn" data-action="cancelEdit">Annuler</button>
+        <button type="submit" class="btn primary">${editing ? 'Enregistrer' : `Enregistrer ${SUBMIT_LABEL[type]}`}</button>
       </div>
     </form>
   </div>`;
@@ -1842,9 +1864,12 @@ function previewHtml() {
   const p0 = findAny(P0, t), p1 = findAny(P1, t);
   const rows = [];
   if (op.type === 'achat') {
-    rows.push([opForm.editId ? '<b>PRU après la modification</b>' : '<b>PRU estimé après l\'achat</b>', p0 && p0.qty ? `${fmtEur(p0.pru)} → <b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(${sgn(p1.pru - p0.pru)}${fmtEur(Math.abs(p1.pru - p0.pru))})</span>` : `<b class="pruhl">${fmtEur(p1.pru)}</b> (nouvelle ligne)`]);
-    rows.push(['Montant total (frais inclus)', `<b>${fmtEur(op.qty * op.price + (op.fees || 0))}</b>`]);
-    rows.push(['Quantité', `${fmtQty(p0 ? p0.qty : 0)} → <b>${fmtQty(p1.qty)}</b>`]);
+    rows.push([opForm.editId ? 'PRU après la modification' : 'Nouveau PRU', p0 && p0.qty ? `<span class="sub">${fmtEur(p0.pru)} →</span> <b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(${sgn(p1.pru - p0.pru)}${fmtEur(Math.abs(p1.pru - p0.pru))})</span>` : `<b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(nouvelle ligne)</span>`, 'big']);
+    rows.push(['Total frais inclus', `<b>${fmtEur(op.qty * op.price + (op.fees || 0))}</b>`]);
+    rows.push(['Parts', `${fmtQty(p0 ? p0.qty : 0)} → <b>${fmtQty(p1.qty)}</b>`]);
+    const fx = opHost()?.querySelector('#useCashFx');
+    if (fx) fx.innerHTML = `${fmtEur(P0.totals.cash)} → <b>${fmtEur(P1.totals.cash)}</b>`;
+    return `<dl>${rows.map(([a, b, c]) => `<dt${c ? ` class="${c}"` : ''}>${a}</dt><dd${c ? ` class="${c}"` : ''}>${b}</dd>`).join('')}</dl>`;
   } else if (op.type === 'vente') {
     rows.push(['Produit net (frais déduits)', `<b>${fmtEur(op.qty * op.price - (op.fees || 0))}</b>`]);
     const r = p1.realized - (p0 ? p0.realized : 0);
