@@ -270,6 +270,20 @@
   .poscard header .small { white-space:nowrap; }
   /* Positions : une ligne / une carte sur deux, même nuance que la liste des comptes (Autres épargnes) */
   .poscards .poscard:nth-child(even) { background:var(--zebra); }
+  .vtog button { display:flex; align-items:center; padding-left:9px; padding-right:9px; }
+  .ptiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .ptile { padding:10px 11px; border-radius:14px; display:flex; flex-direction:column; gap:2px; min-width:0; cursor:pointer; }
+  .ptile:hover { border-color:var(--accent); } .ptile:focus-visible { outline:2px solid var(--accent); }
+  .ptiles .ptile:nth-child(4n+3), .ptiles .ptile:nth-child(4n+4) { background:var(--zebra); }
+  .ptile .nm { font-weight:650; font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ptile .sub { display:flex; align-items:center; gap:6px; font-size:11.5px; }
+  .ptile .pl { display:flex; justify-content:space-between; gap:6px; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .ptile .v2 { align-items:baseline; margin-top:6px; } .ptile .v { font-size:17px; font-weight:650; color:var(--text); }
+  .ptile .dlab { color:var(--muted); margin-right:3px; }
+  .ptile .wb { height:3px; border-radius:2px; background:var(--track); margin-top:6px; position:relative; }
+  .ptile .wb i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:var(--fill); }
+  .ptile .wb b { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.5; }
+  .ovtools h2 { white-space:nowrap; }
   .preview dl { display:grid; grid-template-columns:auto 1fr; gap:4px 16px; margin:0; }
   .preview dt { color:var(--muted); } .preview dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
   .opwarn:empty { display:none; }
@@ -2215,7 +2229,17 @@ function posTable(scale) {
   return `<div class="panel table-scroll"><table class="data postable"><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
 }
 
+const posGrid = () => posView() !== 'table' && ui.pos.layout === 'grid' && P.positions.length > 2;
+function posTiles(scale) {
+  return '<div class="ptiles">' + posSorted(posFiltered()).map(p => `<article class="panel ptile" data-t="${esc(p.ticker)}" tabindex="0" title="Ouvrir la ligne">
+      <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}</div>
+      <div class="pl v2"><span class="v">${fmtEur(p.value, 0)}${estMark(p)}</span><span class="${clsOf(p.dayPct)}"><span class="dlab">J</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</span></div>
+      <div class="pl ${clsOf(p.pv)}"><span>${fmtSEur(p.pv, 0)}</span><span>${fmtSPct(p.pvPct)}</span></div>
+      <div class="wb" title="Poids ${nf(p.weight, 1)} % / cible ${nf(p.targetWeight || 0, 0)} %"><i style="width:${Math.min(100, p.weight / scale * 100)}%"></i><b style="left:${Math.min(100, (p.targetWeight || 0) / scale * 100)}%"></b></div>
+    </article>`).join('') + '</div>';
+}
 function posCards(scale) {
+  if (posGrid()) return posTiles(scale);
   return '<div class="poscards">' + posSorted(posFiltered()).map(p => {
       const t = esc(p.ticker);
       return `<article class="panel poscard" data-t="${t}" tabindex="0" title="Ouvrir la ligne">
@@ -2264,6 +2288,10 @@ function renderOverview() {
       <div class="seg" role="group" aria-label="Filtrer par type">
         ${[['all', 'Tout'], ['ETF', 'ETF'], ['Action', 'Actions']].map(([k, l]) => `<button data-filter="${k}" class="${ui.pos.filter === k ? 'on' : ''}" aria-pressed="${ui.pos.filter === k}">${l}</button>`).join('')}
       </div>
+      ${view !== 'table' && P.positions.length > 2 ? `<div class="seg vtog" role="group" aria-label="Présentation">
+        <button data-layout="list" class="${posGrid() ? '' : 'on'}" aria-pressed="${!posGrid()}" title="Liste"><svg width="15" height="13" viewBox="0 0 15 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 2h13M1 6.5h13M1 11h13"/></svg></button>
+        <button data-layout="grid" class="${posGrid() ? 'on' : ''}" aria-pressed="${posGrid()}" title="Grille"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="5" height="5" rx="1.2"/><rect x="8" y="1" width="5" height="5" rx="1.2"/><rect x="1" y="8" width="5" height="5" rx="1.2"/><rect x="8" y="8" width="5" height="5" rx="1.2"/></svg></button>
+      </div>` : ''}
     </div>
     ${view === 'table' ? posTable(scale) : posCards(scale)}
     ${closedHtml()}`;
@@ -2538,8 +2566,9 @@ const ovView = document.getElementById('view-overview');
 ovView.addEventListener('click', e => {
   const ev = e.target.closest('[data-evo]');
   if (ev) return evoClick(ev);
-  const b = e.target.closest('[data-sort],[data-filter],[data-newbuy],[data-newdep],[data-sample]');
+  const b = e.target.closest('[data-sort],[data-filter],[data-layout],[data-newbuy],[data-newdep],[data-sample]');
   if (b) {
+    if (b.dataset.layout) { ui.pos.layout = b.dataset.layout; saveUi(); renderOverview(); return; }
     if (b.dataset.sort) { const k = b.dataset.sort; ui.pos.sort = { k, dir: ui.pos.sort.k === k ? -ui.pos.sort.dir : (k === 'name' ? 1 : -1) }; saveUi(); renderOverview(); }
     else if (b.dataset.filter) { ui.pos.filter = b.dataset.filter; saveUi(); renderOverview(); }
     else if (b.dataset.newbuy) startNewOp('achat', '');
