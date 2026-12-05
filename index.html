@@ -653,6 +653,10 @@
   .k1 .kic, .k4 .kic { background:var(--t1); color:var(--t1i); }
   .k2 .kic, .k3 .kic { background:var(--t2); color:var(--t2i); }
   .kpi .kic { transition:background .25s, color .25s; }
+  .kupd { white-space:nowrap; }
+  .kupd::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
+  .kupd.err::before { background:var(--neg); }
+  .kcash { font-weight:600; } .kcash.up { color:var(--t1i); } .kcash.down { color:var(--neg); } .kcash.flat { color:var(--muted); }
   .kpi .kic svg { display:block; }
   .kpi .kic.up { background:var(--t1); color:var(--t1i); }
   .kpi .kic.down { background:color-mix(in srgb, var(--neg) 15%, transparent); color:var(--neg); }
@@ -1566,11 +1570,14 @@ function setKic(k, [ico, st, tip = '']) {
 function renderKpis() {
   const t = P.totals;
   setKpi('kpiValue', fmtEur(t.total));
-  setKpi('kpiValueSub', parts(`Titres ${fmtEur(t.value, 0)}`, `Versé ${fmtEur(t.deposited - t.withdrawn, 0)}`));
+  setKpi('kpiValueSub', parts(`Titres ${fmtEur(t.value, 0)}`, `Espèces <b class="kcash ${t.cash > 0.005 ? 'up' : t.cash < -0.005 ? 'down' : 'flat'}">${fmtEur(t.cash, 0)}</b>`));
   setKpi('kpiPv', fmtSEur(t.pv), clsOf(t.pv));
   setKpi('kpiPvSub', parts(`<span class="${clsOf(t.pvPct)}">${fmtSPct(t.pvPct)}</span>`, `Réalisée ${fmtSEur(t.realized, 0)}`));
   setKpi('kpiDay', fmtSEur(t.dayEur), clsOf(t.dayEur));
-  setKpi('kpiDaySub', parts(`<span class="${clsOf(t.dayPct)}">${fmtSPct(t.dayPct)}</span>`));
+  // Clôture (heure du dernier cours de la feuille) et dernière actualisation, en format court
+  const shortWhen = s => s ? (s.slice(0, 10) === nowLocal().slice(0, 10) ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`) : '';
+  const lt = data.settings.lastTrade, lf = data.settings.lastFetch;
+  setKpi('kpiDaySub', parts(`<span class="${clsOf(t.dayPct)}">${fmtSPct(t.dayPct)}</span>`, ...(lt ? [`Clôture ${shortWhen(lt)}`] : []), ...(lf ? [`<span class="kupd${sheet.error && !sheet.busy ? ' err' : ''}">Actualisé ${shortWhen(lf)}</span>`] : [])));
   setKpi('kpiCash', fmtEur(t.cash), t.cash < -0.005 ? 'neg' : '');
   const cap = t.ceiling ? t.deposited / t.ceiling * 100 : 0;
   setKpi('kpiCashSub', parts(`Plafond ${nf(cap, 0)} % utilisé`));
@@ -3662,8 +3669,19 @@ const normTicker = s => String(s ?? '').trim().toUpperCase().replace(/^[A-Z]+:/,
 /** Texte CSV → cours par ticker */
 const parseQuotes = text => quotesFromRows(parseCsv(text));
 /** Lignes [ticker, cours, variation] → cours par ticker. invalid = tickers présents mais sans cours lisible (#N/A…) */
+/** Heure du dernier cours (colonne D, GOOGLEFINANCE "tradetime") → 'AAAA-MM-JJTHH:MM' ; formats gviz « Date(a,m,j,h,mi,s) » ou « jj/mm/aaaa hh:mm » */
+function parseTradeTime(v) {
+  const t = String(v ?? '').trim(), p2 = n => String(n).padStart(2, '0');
+  let m = /^Date\((\d{4}),(\d{1,2}),(\d{1,2})(?:,(\d{1,2}),(\d{1,2}))?/.exec(t);
+  if (m) return `${m[1]}-${p2(+m[2] + 1)}-${p2(m[3])}T${p2(m[4] || 0)}:${p2(m[5] || 0)}`;
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(t);
+  if (m) return `${m[3]}-${p2(m[2])}-${p2(m[1])}T${p2(m[4] || 0)}:${p2(m[5] || 0)}`;
+  m = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/.exec(t);
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}` : '';
+}
 function quotesFromRows(rows) {
   const quotes = {}, invalid = [];
+  let lastTrade = '';
   for (const r of rows) {
     const t = normTicker(r[0]);
     if (!t) continue;
@@ -3671,8 +3689,10 @@ function quotesFromRows(rows) {
     if (!(price > 0)) { if (t !== 'TICKER' && !/^(cours|prix|price|close)/i.test(r[1] || '')) invalid.push(t); continue; }   // en-tête ignorée ; cours vide ou #N/A → signalé
     const day = sheetNum(r[2]);
     quotes[t] = { price, dayPct: Number.isFinite(day) && day > -100 ? day : 0 };
+    const tt = parseTradeTime(r[3]);
+    if (tt > lastTrade) lastTrade = tt;
   }
-  return { quotes, invalid };
+  return { quotes, invalid, lastTrade };
 }
 /** Applique les cours aux titres (copie) ; les titres absents gardent leur dernier cours */
 function applyQuotes(instruments, quotes, now) {
@@ -3777,13 +3797,13 @@ async function fetchQuotes({ silent = false } = {}) {
       if (/^\s*</.test(text)) throw new Error('html');
       rows = parseCsv(text);
     }
-    const { quotes, invalid } = quotesFromRows(rows);
+    const { quotes, invalid, lastTrade } = quotesFromRows(rows);
     if (!Object.keys(quotes).length) throw new Error('empty');
     const now = nowLocal();
     result = applyQuotes(data.instruments, quotes, now);
     histRecord(quotes, now.slice(0, 10));
     sheet = { busy: false, error: null, updated: result.updated.length, missing: result.missing, invalid, at: Date.now() };
-    update(d => { d.instruments = result.instruments; d.settings.lastFetch = now; });
+    update(d => { d.instruments = result.instruments; d.settings.lastFetch = now; if (lastTrade) d.settings.lastTrade = lastTrade; });
     if (EVO_ENABLED && sheetSource(url).kind === 'gviz' && (!hist || !hist.at || !(Date.now() - Date.parse(hist.at) < 6 * 3600e3))) fetchHistory({ silent: true });   // historique relu au plus toutes les 6 h
     if (!silent) toast(`Cours actualisés : ${result.updated.length} titre${result.updated.length > 1 ? 's' : ''}${result.missing.length ? ` · ${result.missing.length} absent${result.missing.length > 1 ? 's' : ''} de la feuille` : ''}`);
   } catch (e) {
@@ -4493,6 +4513,12 @@ function runTests() {
     const sv = r.groups.find(g => g.sav);
     return all(expect('total', r.total, 2000), expect('titres', r.titles, 1000), sv ? expect('épargnes', sv.value, 1000) : 'segment absent',
                expect('part', sv && sv.pct, 50), expect('comptes', sv && sv.items.length, 2), expect('pct titres A', r.groups[0].pctTitles, 60));
+  });
+  test('Feuille : heure du dernier cours (colonne D) lue en gviz, jj/mm/aaaa et ISO ; la plus récente est gardée', () => {
+    const r = quotesFromRows([['Ticker', 'Cours', 'Var', 'Heure'], ['EPA:CW8', '548,3', '0,4', 'Date(2026,11,4,17,35,12)'], ['EPA:ESE', '27,85', '0,6', '03/12/2026 17:30:00']]);
+    const eq = (n, a, b) => a === b ? true : `${n} : obtenu « ${a} », attendu « ${b} »`;
+    return all(eq('gviz', parseTradeTime('Date(2026,11,4,17,35,12)'), '2026-12-04T17:35'), eq('fr', parseTradeTime('03/12/2026 09:05:00'), '2026-12-03T09:05'),
+               eq('iso', parseTradeTime('2026-12-02 15:00:00'), '2026-12-02T15:00'), eq('vide', parseTradeTime('#N/A'), ''), eq('max', r.lastTrade, '2026-12-04T17:35'));
   });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
