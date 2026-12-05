@@ -609,6 +609,26 @@
   .tag.etf { background:var(--etf); color:var(--etf-t); } .tag.act { background:var(--act); color:var(--act-t); }
   .wbar { border-radius:99px; } .wbar .fill { border-radius:99px; }
   .wbar .target { opacity:.55; width:3px; }
+  /* Onglet Info marché */
+  .mkpanel { padding:14px 16px; margin-bottom:14px; min-width:0; }
+  .mkhead { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; }
+  .mkhead h2 { margin:0; font-size:16px; }
+  .mkgrid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .mkgrid .mkpanel { margin-bottom:0; }
+  @media (max-width:900px) { .mkgrid { grid-template-columns:minmax(0,1fr); } }
+  .mktape { margin-top:8px; min-height:46px; }
+  .mkcal { margin-top:10px; height:520px; }
+  .mkwidget .tradingview-widget-container, .mkwidget .tradingview-widget-container__widget { height:100%; }
+  .mknews ul { list-style:none; margin:10px 0 0; padding:0; }
+  .mknews li { padding:10px 0; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:3px; }
+  .mknews li:first-child { border-top:0; }
+  .mknews a { color:var(--text); text-decoration:none; font-weight:550; line-height:1.35; }
+  .mknews a:hover { color:var(--accent); text-decoration:underline; }
+  .mknews .sub { font-size:12px; }
+  .mktag { font-weight:600; color:var(--t1i, var(--accent)); background:var(--t1, var(--hover)); padding:1px 6px; border-radius:6px; font-size:11px; }
+  .mknews p { margin:14px 0 4px; }
+  .mkfoot { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .mknote { margin:12px 2px 0; font-size:12px; }
   /* Cartes Positions : barre poids/cible discrète, sur la même ligne que le texte */
   .poscard .wcell { display:flex; align-items:center; gap:10px; min-width:0; }
   .poscard .wcell .wtext { order:1; flex:none; font-size:11.5px; color:var(--muted); }
@@ -891,6 +911,7 @@ const saveUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); }
    Onglets
    ===================================================================== */
 const TABS = [
+  { id:'market', label:'Info marché' },
   { id:'overview', label:'Positions' },
   { id:'operation', label:'Opération' },
   // Espèces : pas d'onglet, fenêtre ouverte depuis la carte « Espèces disponibles » (#cashModal). Dividendes : visibles dans chaque ligne.
@@ -924,7 +945,8 @@ function showTab(id, focus = false) {
     }
   }
   ui.tab = id; saveUi();
-  if (id === 'dca' && typeof P !== 'undefined' && P) renderDca();   // graphiques dessinés à la largeur réelle
+  if (id === 'dca' && typeof P !== 'undefined' && P) renderDca();
+  if (id === 'market' && typeof P !== 'undefined' && P) renderMarket();   // graphiques dessinés à la largeur réelle
 }
 
 // Indique que la barre d'onglets défile : fondu + flèche du côté où il reste des onglets
@@ -952,6 +974,163 @@ tabsEl.addEventListener('keydown', e => {
 });
 
 /* =====================================================================
+   Onglet Info marché — sources gratuites, sans clé ni serveur
+   · Indices du jour et calendrier économique : widgets TradingView (fr)
+   · Actualités : flux RSS francophones (Les Échos, Google Actualités FR)
+     lus via un relais CORS public gratuit (rss2json, puis allorigins, puis codetabs)
+   Résultats gardés 20 min dans localStorage (pea_v3_news). Rien n'est chargé en mode test.
+   ===================================================================== */
+const NEWS_KEY = 'pea_v3_news', NEWS_TTL = 20 * 60 * 1000;
+const MK_INDICES = [
+  { proName: 'INDEX:CAC40', title: 'CAC 40' }, { proName: 'INDEX:SX5E', title: 'Euro Stoxx 50' },
+  { proName: 'FOREXCOM:SPXUSD', title: 'S&P 500' }, { proName: 'FOREXCOM:NSXUSD', title: 'Nasdaq 100' },
+  { proName: 'AMEX:URTH', title: 'MSCI World (ETF URTH)' }, { proName: 'FX:EURUSD', title: 'EUR / USD' },
+];
+const gnews = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=fr&gl=FR&ceid=FR:fr`;
+const MK_MARKET_FEEDS = [
+  { url: 'https://services.lesechos.fr/rss/les-echos-finance-marches.xml', src: 'Les Échos' },
+  { url: gnews('bourse OR "CAC 40" when:2d'), src: null },
+];
+let mkState = { mode: 'market', ticker: null, widgetsTheme: null, loading: false, err: '' };
+
+function mkCache() { try { return JSON.parse(localStorage.getItem(NEWS_KEY) || '{}'); } catch (e) { return {}; } }
+function mkSaveCache(c) { try { localStorage.setItem(NEWS_KEY, JSON.stringify(c)); } catch (e) {} }
+
+async function mkFetch(url, ms = 9000) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return r; }
+  finally { clearTimeout(to); }
+}
+// Titre Google Actualités : « Titre - Source »
+const mkSplit = (title, src) => {
+  if (src && (title || '').endsWith(' - ' + src)) return { title: title.slice(0, -(src.length + 3)), src };
+  const m = !src && /^(.*\S)\s+-\s+([^-]{2,60})$/.exec(title || '');
+  return m ? { title: m[1], src: m[2] } : { title: title || '', src: src || '' };
+};
+function mkParseXml(xml, src) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  return [...doc.querySelectorAll('item')].map(it => {
+    const g = s => it.querySelector(s)?.textContent?.trim() || '';
+    const s = mkSplit(g('title'), src || g('source'));
+    return { title: s.title, src: s.src, link: g('link'), date: Date.parse(g('pubDate')) || 0 };
+  });
+}
+/** Lit un flux RSS via les relais gratuits, du plus pratique au plus brut */
+async function mkFeed(url, src) {
+  const e = encodeURIComponent(url);
+  try {
+    const j = await (await mkFetch(`https://api.rss2json.com/v1/api.json?rss_url=${e}`)).json();
+    if (j.status === 'ok' && j.items?.length) return j.items.map(it => {
+      const s = mkSplit(it.title, src || (j.feed?.title && !/google/i.test(j.feed.title) ? j.feed.title : ''));
+      return { title: s.title, src: s.src, link: it.link, date: Date.parse(String(it.pubDate).replace(' ', 'T') + 'Z') || 0 };
+    });
+  } catch (err) {}
+  try {
+    const j = await (await mkFetch(`https://api.allorigins.win/get?url=${e}`)).json();
+    const items = mkParseXml(j.contents || '', src); if (items.length) return items;
+  } catch (err) {}
+  const items = mkParseXml(await (await mkFetch(`https://api.codetabs.com/v1/proxy/?quest=${e}`)).text(), src);
+  if (!items.length) throw new Error('vide');
+  return items;
+}
+const mkTickers = () => [...P.positions].sort((a, b) => b.value - a.value).slice(0, 8);
+const mkQuery = p => `"${(p.name || p.ticker).replace(/"/g, '')}" when:14d`;
+function mkFeedsFor(mode, ticker) {
+  if (mode === 'market') return MK_MARKET_FEEDS.map(f => ({ ...f, tag: null }));
+  const list = ticker ? mkTickers().filter(p => p.ticker === ticker) : mkTickers();
+  return list.map(p => ({ url: gnews(mkQuery(p)), src: null, tag: p.ticker }));
+}
+async function mkLoad(force = false) {
+  if (TEST_MODE) return;
+  const key = mkState.mode + ':' + (mkState.ticker || '*'), cache = mkCache();
+  if (!force && cache[key] && Date.now() - cache[key].t < NEWS_TTL) return renderMarketNews();
+  mkState.loading = true; mkState.err = ''; renderMarketNews();
+  const feeds = mkFeedsFor(mkState.mode, mkState.ticker);
+  const res = await Promise.allSettled(feeds.map(f => mkFeed(f.url, f.src).then(items => items.map(i => ({ ...i, tag: f.tag })))));
+  const seen = new Set(), items = res.flatMap(r => r.status === 'fulfilled' ? r.value : [])
+    .filter(i => i.title && i.link && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase()))
+    .sort((a, b) => b.date - a.date).slice(0, 30);
+  mkState.loading = false;
+  if (items.length) { cache[key] = { t: Date.now(), items }; mkSaveCache(cache); }
+  else mkState.err = feeds.length ? 'Les sources d\'actualités ne répondent pas pour le moment (relais gratuit saturé ou hors ligne). Réessaie dans quelques minutes.' : '';
+  renderMarketNews();
+}
+const mkAgo = t => {
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : m < 2880 ? 'hier' : fmtDate(new Date(t).toISOString().slice(0, 10));
+};
+
+function renderMarket() {
+  const el = document.getElementById('view-market');
+  if (!el.querySelector('#mkNews')) el.innerHTML = `
+    <div class="panel mkpanel">
+      <div class="mkhead"><h2>Indices du jour</h2><span class="sub">Cours différés · TradingView</span></div>
+      <div id="mkTape" class="mkwidget mktape"></div>
+    </div>
+    <div class="mkgrid">
+      <div class="panel mkpanel">
+        <div class="mkhead"><h2>Actualités</h2>
+          <div class="seg" role="group" aria-label="Type d'actualités" id="mkModes">
+            <button data-mk-mode="market">Marchés</button><button data-mk-mode="mine">Mes titres</button>
+          </div>
+        </div>
+        <div class="chips" id="mkChips"></div>
+        <div id="mkNews" class="mknews" aria-live="polite"></div>
+        <div class="mkfoot"><span class="sub" id="mkWhen"></span><button type="button" class="linkbtn" data-mk-refresh>⟳ Actualiser</button></div>
+      </div>
+      <div class="panel mkpanel">
+        <div class="mkhead"><h2>Calendrier économique</h2><span class="sub">France · Zone euro · États-Unis</span></div>
+        <div id="mkCal" class="mkwidget mkcal"></div>
+      </div>
+    </div>
+    <p class="sub mknote">Sources gratuites et francophones : Les Échos, Google Actualités (Boursorama, Zonebourse, BFM Bourse…), TradingView. Les titres cotés à Paris (CW8…) ne sont pas proposés par les widgets gratuits : leurs actualités sont dans « Mes titres ».</p>`;
+  renderMarketWidgets();
+  renderMarketNews();
+  mkLoad();
+}
+function mkWidget(host, name, cfg) {
+  host.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+  if (TEST_MODE) { host.firstChild.insertAdjacentHTML('beforeend', '<p class="sub">Widget TradingView (non chargé en mode test)</p>'); return; }
+  const s = document.createElement('script');
+  s.src = `https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`; s.async = true;
+  s.textContent = JSON.stringify(cfg);
+  host.firstChild.appendChild(s);
+}
+function renderMarketWidgets() {
+  const tape = document.getElementById('mkTape'); if (!tape) return;
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  if (mkState.widgetsTheme === theme && tape.firstChild) return;
+  mkState.widgetsTheme = theme;
+  mkWidget(tape, 'ticker-tape', { symbols: MK_INDICES, showSymbolLogo: true, isTransparent: true, displayMode: 'adaptive', colorTheme: theme, locale: 'fr' });
+  mkWidget(document.getElementById('mkCal'), 'events', { colorTheme: theme, isTransparent: true, width: '100%', height: '100%', locale: 'fr', importanceFilter: '0,1', countryFilter: 'fr,eu,us' });
+}
+function renderMarketNews() {
+  const box = document.getElementById('mkNews'); if (!box) return;
+  document.querySelectorAll('#mkModes [data-mk-mode]').forEach(b => { const on = b.dataset.mkMode === mkState.mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  const tk = mkTickers();
+  document.getElementById('mkChips').innerHTML = mkState.mode === 'mine' && tk.length
+    ? [`<button type="button" class="chip${!mkState.ticker ? ' on' : ''}" data-mk-t="">Tous</button>`, ...tk.map(p => `<button type="button" class="chip${mkState.ticker === p.ticker ? ' on' : ''}" data-mk-t="${esc(p.ticker)}">${esc(p.ticker)}</button>`)].join('') : '';
+  const c = mkCache()[mkState.mode + ':' + (mkState.ticker || '*')];
+  const when = document.getElementById('mkWhen');
+  if (mkState.mode === 'mine' && !tk.length) { box.innerHTML = '<p class="muted">Ajoute un premier achat pour voir les actualités de tes titres.</p>'; when.textContent = ''; return; }
+  if (TEST_MODE && !c) { box.innerHTML = '<p class="muted">Actualités non chargées en mode test.</p>'; when.textContent = ''; return; }
+  if (!c || !c.items.length) {
+    box.innerHTML = mkState.loading ? '<p class="muted">Chargement des actualités…</p>' : `<p class="muted">${esc(mkState.err || 'Aucune actualité trouvée.')}</p>`;
+    when.textContent = ''; return;
+  }
+  box.innerHTML = '<ul>' + c.items.map(i => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+      <span class="sub">${i.tag && !mkState.ticker ? `<b class="mktag">${esc(i.tag)}</b> ` : ''}${esc(i.src)}${i.src && i.date ? ' · ' : ''}${mkAgo(i.date)}</span></li>`).join('') + '</ul>';
+  when.textContent = (mkState.loading ? 'Mise à jour… · ' : '') + 'Actualisé ' + mkAgo(c.t);
+}
+document.getElementById('view-market').addEventListener('click', e => {
+  const m = e.target.closest('[data-mk-mode]'), t = e.target.closest('[data-mk-t]');
+  if (m) { mkState.mode = m.dataset.mkMode; mkState.ticker = null; mkLoad(); }
+  else if (t) { mkState.ticker = t.dataset.mkT || null; mkLoad(); }
+  else if (e.target.closest('[data-mk-refresh]')) mkLoad(true);
+});
+
+/* =====================================================================
    En-tête : actualiser · thème (réglé dans Paramètres → Affichage)
    ===================================================================== */
 function applyTheme(t) {
@@ -960,6 +1139,7 @@ function applyTheme(t) {
     const on = b.dataset.themeSet === (ui.theme || '');
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
   });
+  if (ui.tab === 'market') renderMarketWidgets();   // widgets TradingView redessinés au bon thème
 }
 document.getElementById('themeSeg').addEventListener('click', e => {
   const b = e.target.closest('[data-theme-set]');
@@ -4150,6 +4330,17 @@ function runTests() {
     const dflt = computePortfolio({ ...d0, journal: [ver, ach(null)] });
     return all(expect('décoché', off.totals.cash, 200), expect('coché malgré « none »', on.totals.cash, 150), expect('défaut', dflt.totals.cash, 150),
                ach(false).useCash === false ? true : 'useCash non enregistré', 'useCash' in ach(null) ? 'useCash enregistré à tort' : true);
+  });
+  test('Info marché : lecture d\'un flux RSS (titre « - Source » de Google Actualités), onglet en premier, rendu sans réseau', () => {
+    const xml = '<rss><channel><item><title>Le CAC 40 progresse - Boursorama</title><link>https://ex.fr/a</link><pubDate>Fri, 05 Dec 2026 08:00:00 GMT</pubDate><source url="x">Boursorama</source></item>'
+              + '<item><title>Marchés : la Fed</title><link>https://ex.fr/b</link><pubDate>Fri, 05 Dec 2026 07:00:00 GMT</pubDate></item></channel></rss>';
+    const it = mkParseXml(xml, null), le = mkParseXml(xml.replace(/<source[^>]*>[^<]*<\/source>/, ''), 'Les Échos');
+    const host = document.createElement('div'); host.id = 'view-market-test';
+    const r = typeof renderMarket === 'function';
+    return all(expect('nb', it.length, 2), it[0].title === 'Le CAC 40 progresse' ? true : 'titre : ' + it[0].title, it[0].src === 'Boursorama' ? true : 'source : ' + it[0].src,
+               le[0].src === 'Les Échos' && le[0].title === 'Le CAC 40 progresse - Boursorama' ? true : 'source imposée mal gérée', expect('date', it[0].date, Date.UTC(2026, 11, 5, 8)),
+               TABS[0].id === 'market' ? true : 'onglet pas en premier', r ? true : 'renderMarket absent',
+               mkSplit('Titre - avec - tirets - Les Echos', '').src === 'Les Echos' ? true : 'split');
   });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
