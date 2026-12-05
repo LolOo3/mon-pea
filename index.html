@@ -102,6 +102,7 @@
   .row-btns { display:flex; gap:8px; flex-wrap:wrap; }
   .soon { font-size:11px; color:var(--muted); font-style:italic; }
   .lastprice.err { color:var(--neg); }
+  .lpm { display:none; } .lpbrand { display:none; }
   /* ---------- Évolution vs indices ---------- */
   .evopanel { padding:4px 16px 14px; margin-bottom:16px; min-width:0; }
   .evohead { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 12px; margin-top:10px; }
@@ -522,7 +523,14 @@
   }
   @media (max-width:720px) {
     .wrap { padding:10px 10px 40px; }
-    .actions .lbl, .lastprice { display:none; }
+    .actions .lbl { display:none; }
+    .actions { gap:6px; flex-wrap:nowrap; min-width:0; }
+    .brand { min-width:0; } .brand h1 { white-space:nowrap; font-size:18px; } .brand .muted { display:none; }
+    .top { gap:8px; } .logo, .logo svg { width:34px; height:34px; } .actions .btn.iconic { padding:7px 8px; }
+    .actions .lastprice { display:none; }
+    .lpbrand { display:block !important; font-size:11.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lpbrand::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--pos); margin-right:5px; vertical-align:1px; }
+    .lpbrand.err { color:var(--neg); } .lpbrand.err::before { background:var(--neg); }
     .saved { position:fixed; top:8px; left:50%; transform:translateX(-50%); background:var(--panel); border:1px solid var(--border);
              padding:4px 10px; border-radius:999px; z-index:20; pointer-events:none; }
     .actions .btn { padding:8px 10px; }
@@ -783,10 +791,11 @@
     <div class="brand">
       <h1>Mon PEA</h1>
       <div class="muted">Suivi de portefeuille</div>
+      <div class="lpbrand" id="lastPriceM" aria-hidden="true"></div>
     </div>
     <div class="actions">
       <span class="saved" id="savedFlag" aria-live="polite"></span>
-      <span class="lastprice" id="lastPrice">Dernier cours : —</span>
+      <span class="lastprice" id="lastPrice"><span class="lpw">Dernier c</span><span class="lpm">C</span>ours : —</span>
       <button class="btn iconic" id="btnRefresh" title="Actualiser les cours" aria-label="Actualiser les cours"><span class="ico">⟳</span></button>
       <button class="btn iconic" id="btnSettings" title="Paramètres" aria-label="Paramètres" aria-haspopup="dialog" aria-controls="drawer"><span class="ico">⚙️</span></button>
     </div>
@@ -1483,8 +1492,10 @@ function renderHeaderInfo() {
   else if (data.settings.sheetUrl && lf) lp.textContent = 'Cours ' + fmtWhen(lf);
   else {
     const dates = data.instruments.map(i => i.priceDate).filter(Boolean).sort();
-    lp.textContent = 'Dernier cours : ' + (dates.length ? fmtDate(dates.at(-1)) : '—');
+    lp.innerHTML = '<span class="lpw">Dernier c</span><span class="lpm">C</span>ours : ' + (dates.length ? fmtDate(dates.at(-1)) : '—');
   }
+  const lpm = document.getElementById('lastPriceM');   // copie affichée sous le titre sur téléphone
+  lpm.innerHTML = lp.innerHTML; lpm.className = 'lpbrand' + (lp.classList.contains('err') ? ' err' : '');
   document.getElementById('btnRefresh').classList.toggle('busy', sheet.busy);
   document.getElementById('exportInfo').textContent = data.settings.lastExport
     ? `Dernier export : ${fmtDate(data.settings.lastExport)}` : 'Aucun export pour l\'instant.';
