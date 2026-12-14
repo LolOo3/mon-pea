@@ -1106,6 +1106,8 @@ const MK_INDICES = [
   { proName: 'FOREXCOM:SPXUSD', title: 'S&P 500' }, { proName: 'FOREXCOM:NSXUSD', title: 'Nasdaq 100' },
   { proName: 'AMEX:URTH', title: 'MSCI World (ETF URTH)' }, { proName: 'FX:EURUSD', title: 'EUR / USD' },
 ];
+// Lien d'actualité : http(s) seulement (les relais CORS tiers ne sont pas fiables : javascript:, data:… refusés)
+const mkSafeUrl = u => { try { const x = new URL(String(u ?? '').trim()); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
 const gnews = q => `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=fr&gl=FR&ceid=FR:fr`;
 const MK_MARKET_FEEDS = [
   { url: 'https://services.lesechos.fr/rss/les-echos-finance-marches.xml', src: 'Les Échos' },
@@ -1168,7 +1170,7 @@ async function mkLoad(force = false) {
   const feeds = mkFeedsFor(mkState.mode, mkState.ticker);
   const res = await Promise.allSettled(feeds.map(f => mkFeed(f.url, f.src).then(items => items.map(i => ({ ...i, tag: f.tag })))));
   const seen = new Set(), items = res.flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    .filter(i => i.title && i.link && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase()))
+    .filter(i => i.title && mkSafeUrl(i.link) && !seen.has(i.title.toLowerCase()) && seen.add(i.title.toLowerCase()))
     .sort((a, b) => b.date - a.date).slice(0, 30);
   mkState.loading = false;
   if (items.length) { cache[key] = { t: Date.now(), items }; mkSaveCache(cache); }
@@ -1239,7 +1241,7 @@ function renderMarketNews() {
     box.innerHTML = mkState.loading ? '<p class="muted">Chargement des actualités…</p>' : `<p class="muted">${esc(mkState.err || 'Aucune actualité trouvée.')}</p>`;
     when.textContent = ''; return;
   }
-  box.innerHTML = '<ul>' + c.items.map(i => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+  box.innerHTML = '<ul>' + c.items.filter(i => mkSafeUrl(i.link)).map(i => `<li><a href="${esc(mkSafeUrl(i.link))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
       <span class="sub">${i.tag && !mkState.ticker ? `<b class="mktag">${esc(i.tag)}</b> ` : ''}${esc(i.src)}${i.src && i.date ? ' · ' : ''}${mkAgo(i.date)}</span></li>`).join('') + '</ul>';
   when.textContent = (mkState.loading ? 'Mise à jour… · ' : '') + 'Actualisé ' + mkAgo(c.t);
 }
@@ -1432,7 +1434,8 @@ function computePortfolio(d) {
   const journal = [...d.journal].sort((a, b) => a.date.localeCompare(b.date));
   const st = {};   // état par ticker
   const S = t => st[t] || (st[t] = { qty: 0, cost: 0, realized: 0, fees: 0, divs: 0, ops: [] });
-  let cash = 0, deposited = 0, withdrawn = 0, otherFees = 0;
+  let cash = 0, deposited = 0, withdrawn = 0, otherFees = 0, paidApart = 0;
+  const apart = {};   // part d'un achat payée hors espèces = argent nouveau, compté comme versement (plafond, net versé)
   const warnings = [];
   const flow = {}, cashAfter = {};   // par opération : effet sur les espèces, solde après
   let negCashWarned = false, negCash = null;
@@ -1455,7 +1458,9 @@ function computePortfolio(d) {
       s.cost += o.qty * o.price + fees; s.qty += o.qty; s.fees += fees; s.ops.push(o);
       const costBuy = o.qty * o.price + fees;
       const mode = o.useCash === true ? 'cap' : o.useCash === false ? 'none' : cashMode;
-      cash -= mode === 'strict' ? costBuy : mode === 'none' ? 0 : Math.min(costBuy, Math.max(0, cash));
+      const paid = mode === 'strict' ? costBuy : mode === 'none' ? 0 : Math.min(costBuy, Math.max(0, cash));
+      cash -= paid;
+      if (mode !== 'strict' && costBuy - paid > 0.005) { apart[o.id] = costBuy - paid; deposited += apart[o.id]; paidApart += apart[o.id]; }
     } else if (o.type === 'vente') {
       const s = S(o.ticker);
       let q = o.qty;
@@ -1510,11 +1515,11 @@ function computePortfolio(d) {
   if (deposited > ceiling) warnings.push(`Versements (${fmtEur(deposited)}) au-dessus du plafond de ${fmtEur(ceiling)}.`);
 
   return {
-    positions, closed, warnings, flow, cashAfter, negCash, autoDeps,
+    positions, closed, warnings, flow, cashAfter, negCash, autoDeps, apart,
     totals: {
       value, cost, pv: value - cost, pvPct: cost ? (value - cost) / cost * 100 : 0,
       dayEur, dayPct: value - dayEur ? dayEur / (value - dayEur) * 100 : 0,
-      cash, total: value + cash, deposited, withdrawn, otherFees, ceiling, ceilingLeft: ceiling - deposited,
+      cash, total: value + cash, deposited, paidApart, withdrawn, otherFees, ceiling, ceilingLeft: ceiling - deposited,
       realized: all.reduce((a, p) => a + p.realized, 0),
       divs: all.reduce((a, p) => a + p.divs, 0),
       fees: all.reduce((a, p) => a + p.fees, 0) + otherFees,
@@ -1639,7 +1644,7 @@ function renderHeaderInfo() {
 function renderWarnings() {
   if (TEST_MODE) return;
   if (loadError) return showBanner('err', `<b>Données enregistrées illisibles</b> (${loadError}). Les données d'exemple sont affichées et <b>rien ne sera enregistré</b>, pour ne pas écraser vos données. Importez une sauvegarde JSON pour repartir.`);
-  if (!storageOk) return showBanner('warn', '<b>Stockage indisponible</b> dans ce navigateur : les modifications ne seront pas conservées. Ouvrez l\'application via <code>serve.ps1</code> ou en ligne, et exportez vos données.');
+  if (!storageOk) return showBanner('warn', '<b>Stockage indisponible</b> dans ce navigateur : les modifications ne seront pas conservées. Ouvrez l\'application en ligne ou dans un autre navigateur, et exportez vos données.');
   // Espèces négatives : alerte avec solutions en un clic (versement proposé, voir les espèces, ignorer)
   const nc = P.negCash, ncKey = nc ? `${nc.date}|${nc.cash.toFixed(2)}` : null;
   const w = [...P.warnings.filter(x => !x.startsWith('Espèces négatives')), ...sheetWarnings()];
@@ -1784,7 +1789,7 @@ function checkOp(d, op, newIns, editId) {
   if (!Object.keys(errors).length && op.type !== 'ajustement' && op.type !== 'solde') {
     const after = computePortfolio(withOp(base, op, newIns));
     if (after.totals.cash < -0.005 && (op.type !== 'achat' || (op.useCash == null && (d.settings.cashMode || (d.settings.autoTopUp === false ? 'strict' : 'cap')) === 'strict'))) warnings.push(`Espèces insuffisantes : le solde passera à ${fmtEur(after.totals.cash)}. Un versement manque peut-être — l'opération reste enregistrable.`);
-    if (op.type === 'versement' && after.totals.deposited > after.totals.ceiling) warnings.push(`Plafond dépassé : ${fmtEur(after.totals.deposited)} versés pour ${fmtEur(after.totals.ceiling)} autorisés.`);
+    if ((op.type === 'versement' || (op.type === 'achat' && after.totals.paidApart > computePortfolio(base).totals.paidApart + 0.005)) && after.totals.deposited > after.totals.ceiling) warnings.push(`Plafond dépassé : ${fmtEur(after.totals.deposited)} versés pour ${fmtEur(after.totals.ceiling)} autorisés.`);
   }
   return { errors, warnings };
 }
@@ -1948,6 +1953,8 @@ function previewHtml() {
     rows.push([opForm.editId ? 'PRU après la modification' : 'Nouveau PRU', p0 && p0.qty ? `<span class="sub">${fmtEur(p0.pru)} →</span> <b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(${sgn(p1.pru - p0.pru)}${fmtEur(Math.abs(p1.pru - p0.pru))})</span>` : `<b class="pruhl">${fmtEur(p1.pru)}</b> <span class="sub">(nouvelle ligne)</span>`, 'big']);
     rows.push(['Total frais inclus', `<b>${fmtEur(op.qty * op.price + (op.fees || 0))}</b>`]);
     rows.push(['Parts', `${fmtQty(p0 ? p0.qty : 0)} → <b>${fmtQty(p1.qty)}</b>`]);
+    const ext = P1.totals.paidApart - P0.totals.paidApart;
+    if (ext > 0.005) rows.push(['Payé hors espèces (compte comme versement)', `<b>${fmtEur(ext)}</b> · plafond ${fmtEur(P1.totals.deposited, 0)} / ${fmtEur(P1.totals.ceiling, 0)}`]);
     const fx = opHost()?.querySelector('#useCashFx');
     if (fx) fx.innerHTML = `${fmtEur(P0.totals.cash)} → <b>${fmtEur(P1.totals.cash)}</b>`;
     return `<dl>${rows.map(([a, b, c]) => `<dt${c ? ` class="${c}"` : ''}>${a}</dt><dd${c ? ` class="${c}"` : ''}>${b}</dd>`).join('')}</dl>`;
@@ -2613,12 +2620,13 @@ function cashBreakdown(d, flow, autoDeps = []) {
   return r;
 }
 /** Versements et retraits par année, avec cumul net */
-function depositsByYear(d, autoDeps = []) {
+function depositsByYear(d, autoDeps = [], apart = {}) {
   const by = {};
   for (const o of [...d.journal, ...autoDeps]) {
-    if (o.type !== 'versement' && o.type !== 'retrait') continue;
-    const y = o.date.slice(0, 4), e = by[y] || (by[y] = { year: y, dep: 0, nDep: 0, wd: 0, nWd: 0 });
-    if (o.type === 'versement') { e.dep += o.amount; e.nDep++; } else { e.wd += o.amount; e.nWd++; }
+    const ext = o.type === 'achat' ? apart[o.id] || 0 : 0;   // achat payé hors espèces : compte comme versement
+    if (o.type !== 'versement' && o.type !== 'retrait' && !ext) continue;
+    const y = o.date.slice(0, 4), e = by[y] || (by[y] = { year: y, dep: 0, nDep: 0, wd: 0, nWd: 0, ext: 0 });
+    if (ext) { e.dep += ext; e.ext += ext; } else if (o.type === 'versement') { e.dep += o.amount; e.nDep++; } else { e.wd += o.amount; e.nWd++; }
   }
   let cum = 0;
   return Object.values(by).sort((a, b) => a.year.localeCompare(b.year)).map(e => ({ ...e, cumul: (cum += e.dep - e.wd) }));
@@ -2663,10 +2671,10 @@ function renderCash() {
       <td class="num">${br[k].n}</td><td class="num ${clsOf(br[k].sum)}">${br[k].n ? fmtSEur(br[k].sum) : '<span class="sub">—</span>'}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>= Espèces disponibles</td><td class="num">${nAll}</td><td class="num">${fmtEur(sumAll)}</td></tr></tfoot></table></div></div>`;
 
-  const years = depositsByYear(data, P.autoDeps);
+  const years = depositsByYear(data, P.autoDeps, P.apart);
   const maxDep = Math.max(1, ...years.map(y => y.dep));
   const hasWd = years.some(y => y.wd);
-  const yearsTbl = `<div class="panel"><h3>Versements par année<span class="sub">${years.length ? `${fmtEur(t.deposited, 0)} au total` : ''}</span></h3>
+  const yearsTbl = `<div class="panel"><h3>Versements par année<span class="sub">${years.length ? `${fmtEur(t.deposited, 0)} au total${t.paidApart > 0.005 ? `, dont ${fmtEur(t.paidApart, 0)} d'achats payés hors espèces` : ''}` : ''}</span></h3>
     ${years.length ? `<div class="table-scroll"><table class="data"><thead><tr><th>Année</th><th class="ycell"></th><th class="num">Versé</th><th class="num">Nb</th>${hasWd ? '<th class="num">Retiré</th>' : ''}<th class="num">Cumul net</th></tr></thead>
     <tbody>${years.map((y, i) => `<tr class="${i % 2 ? 'alt' : ''}"><td><b>${y.year}</b></td><td class="ycell"><div class="ybar" style="width:${y.dep / maxDep * 100}%"></div></td>
       <td class="num">${fmtEur(y.dep, 0)}</td><td class="num">${y.nDep}</td>${hasWd ? `<td class="num">${y.wd ? fmtEur(-y.wd, 0) : '—'}</td>` : ''}<td class="num">${fmtEur(y.cumul, 0)}</td></tr>`).join('')}</tbody></table></div>`
@@ -4551,10 +4559,26 @@ function runTests() {
     const r = computePortfolio(d0), n = computePortfolio({ ...d0, settings: { ...d0.settings, cashMode: 'none' } });
     const br = cashBreakdown(d0, r.flow, r.autoDeps);
     const w = checkOp(d0, makeOp('achat', vals({ date: '2024-10-02', ticker: 'X', qty: '10', price: '50' })), null, null).warnings;
-    return all(expect('espèces (cap)', r.totals.cash, 120), expect('effet achat', r.flow.a, -200), expect('versé', r.totals.deposited, 200),
+    return all(expect('espèces (cap)', r.totals.cash, 120), expect('effet achat', r.flow.a, -200), expect('versé (dont 301 € hors espèces)', r.totals.deposited, 501),
                r.negCash === null ? true : 'alerte à tort', expect('rapprochement', Object.values(br).reduce((a, x) => a + x.sum, 0), r.totals.cash),
                expect('espèces (none)', n.totals.cash, 320), w.some(x => x.includes('Espèces')) ? 'avertissement à tort : ' + w.join(' | ') : true,
                expect('PRU inchangé', r.positions[0].pru, 50.1));
+  });
+  test('Plafond : la part d\'un achat payée hors espèces compte comme versement (case cochée ou non) ; mode « strict » inchangé', () => {
+    const d0 = emptyData();
+    d0.instruments = [{ ticker: 'X', name: 'X', type: 'ETF', targetWeight: 100, price: 10, dayPct: 0 }];
+    const ver = { id: 'v', date: '2024-09-01', type: 'versement', ticker: null, qty: null, price: null, amount: 200, fees: 0, note: '' };
+    const ach = (id, uc) => ({ id, date: '2025-01-10', type: 'achat', ticker: 'X', qty: 5, price: 100, fees: 0, amount: null, note: '', ...(uc == null ? {} : { useCash: uc }) });
+    const on = computePortfolio({ ...d0, journal: [ver, ach('a', true)] }), off = computePortfolio({ ...d0, journal: [ver, ach('a', false)] });
+    const st = computePortfolio({ ...d0, settings: { ...d0.settings, autoTopUp: false }, journal: [ver, ach('a')] });
+    const y = depositsByYear({ ...d0, journal: [ver, ach('a', true)] }, [], on.apart);
+    const big = { ...d0, settings: { ...d0.settings, ceiling: 400 }, journal: [ver] };
+    const w = checkOp(big, makeOp('achat', vals({ date: '2025-01-10', ticker: 'X', qty: '5', price: '100', useCash: false })), null, null).warnings;
+    return all(expect('cochée : versé', on.totals.deposited, 500), expect('cochée : hors espèces', on.totals.paidApart, 300), expect('cochée : espèces', on.totals.cash, 0),
+               expect('décochée : versé', off.totals.deposited, 700), expect('décochée : espèces', off.totals.cash, 200),
+               expect('strict : versé', st.totals.deposited, 200), expect('strict : espèces', st.totals.cash, -300),
+               expect('années', y.length, 2), expect('2025 versé', y[1].dep, 300), expect('2025 nb versements', y[1].nDep, 0), expect('cumul', y[1].cumul, 500),
+               w.some(x => x.includes('Plafond')) ? true : 'plafond non signalé');
   });
   test('Espèces : case « Payer avec mes espèces » par achat, prioritaire sur le réglage', () => {
     const d0 = emptyData();
@@ -4596,6 +4620,10 @@ function runTests() {
     return all(eq('auto', tvSymbol({ ticker: 'CW8' }), 'EURONEXT:CW8'), eq('préfixe', tvSymbol({ ticker: 'NASDAQ:AAPL' }), 'NASDAQ:AAPL'),
                eq('saisi', tvSymbol(f), 'EPA:CW8'), eq('vide', 'tv' in g, false), eq('fiche', ficheFrom(f).tv, 'EPA:CW8'));
   });
+  test('Info marché : liens d\'actualités limités à http(s)', () => all(
+    mkSafeUrl('https://ex.fr/a') === 'https://ex.fr/a' ? true : 'https refusé', mkSafeUrl('http://ex.fr/b') ? true : 'http refusé',
+    mkSafeUrl('javascript:alert(1)') === '' ? true : 'javascript: accepté', mkSafeUrl(' JavaScript:alert(1)') === '' ? true : 'JavaScript: accepté',
+    mkSafeUrl('data:text/html,x') === '' ? true : 'data: accepté', mkSafeUrl('') === '' && mkSafeUrl(null) === '' ? true : 'vide accepté'));
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
     const z = computePortfolio({ ...d0, journal: [...d0.journal, cashZeroOp('2099-01-01')] }).totals;
