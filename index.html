@@ -277,7 +277,7 @@
   .ptile .v2 { align-items:baseline; margin-top:6px; } .ptile .v { font-size:17px; font-weight:650; color:var(--text); }
   .ptile .dlab { color:var(--muted); margin-right:3px; }
   .ptile .crs { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .poscard .dayc { text-align:right; white-space:nowrap; } .poscard .dayc .crs { color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
+  .poscard .dayc { text-align:right; white-space:nowrap; } .poscard .dayc .crs { margin-top:2px; font-variant-numeric:tabular-nums; }
   .ptile .wb { height:3px; border-radius:2px; background:var(--track); margin-top:6px; position:relative; }
   .ptile .wb i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:var(--fill); }
   .ptile .wb b { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.5; }
@@ -2263,7 +2263,7 @@ function posTable(scale) {
 const posGrid = () => posView() !== 'table' && ui.pos.layout === 'grid' && P.positions.length > 2;
 function posTiles(scale) {
   return '<div class="ptiles">' + posSorted(posFiltered()).map(p => `<article class="panel ptile" data-t="${esc(p.ticker)}" tabindex="0" title="Ouvrir la ligne">
-      <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}<span class="crs" title="Cours">${fmtEur(p.price)}${estMark(p)}</span></div>
+      <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}<span class="crs ${clsOf(p.price - p.pru)}" title="Cours (vert : au-dessus du PRU, rouge : en dessous)">${fmtEur(p.price)}${estMark(p)}</span></div>
       <div class="pl v2"><span class="v">${fmtEur(p.value, 0)}${estMark(p)}</span><span class="${clsOf(p.dayPct)}"><span class="dlab">J</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</span></div>
       <div class="pl ${clsOf(p.pv)}" style="white-space:nowrap"><span>${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</span></div>
       <div class="wb" title="Poids ${nf(p.weight, 1)} % / cible ${nf(p.targetWeight || 0, 0)} %"><i style="width:${Math.min(100, p.weight / scale * 100)}%"></i><b style="left:${Math.min(100, (p.targetWeight || 0) / scale * 100)}%"></b></div>
@@ -2275,7 +2275,7 @@ function posCards(scale) {
       const t = esc(p.ticker);
       return `<article class="panel poscard" data-t="${t}" tabindex="0" title="Ouvrir la ligne">
         <header><div><div class="nm">${esc(p.name)}</div><div class="sub">${t} ${typeTag(p.type)} · ${fmtQty(p.qty)} parts · PRU ${fmtEur(p.pru)}</div></div>
-          <div class="small dayc"><div class="${clsOf(p.dayPct)}"><span class="dlab">Jour</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div><div class="crs" title="Cours">${fmtEur(p.price)}${estMark(p)}</div></div></header>
+          <div class="small dayc"><div class="${clsOf(p.dayPct)}"><span class="dlab">Jour</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div><div class="crs ${clsOf(p.price - p.pru)}" title="Cours (vert : au-dessus du PRU, rouge : en dessous)">${fmtEur(p.price)}${estMark(p)}</div></div></header>
         <div class="vrow"><div class="val">${fmtEur(p.value)}${estMark(p)}</div>
         <div class="pvl ${clsOf(p.pv)}">${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</div></div>
         ${weightCell(p.weight, p.targetWeight || 0, scale)}
@@ -4660,13 +4660,16 @@ function runTests() {
     return all(a && a.held === 'XX' ? true : 'détenu non trouvé', b && b.fiche && b.fiche.ticker === 'CW8' && b.fiche.type === 'ETF' && b.fiche.geo === 'Monde' ? true : 'catalogue : ' + JSON.stringify(b),
                c === null ? true : 'inconnu trouvé', e === null ? true : 'ISIN incomplet accepté');
   });
-  test('Positions : cours affiché dans les cartes et la grille', () => {
+  test('Positions : cours affiché dans les cartes et la grille, coloré selon le PRU', () => {
     const keep = P, kl = ui.pos.layout;
     try {
       P = computePortfolio(sampleData()); const p = P.positions[0], want = fmtEur(p.price);
-      ui.pos.layout = 'list'; const l = posCards(1).includes(`class="crs" title="Cours">${want}`);
-      const g = posTiles(1).includes(`class="crs" title="Cours">${want}`);
-      return all(l ? true : 'carte sans cours', g ? true : 'tuile sans cours');
+      const cls = clsOf(p.price - p.pru), mark = `class="crs ${cls}" title="Cours (vert : au-dessus du PRU, rouge : en dessous)">${want}`;
+      ui.pos.layout = 'list'; const l = posCards(1).includes(mark);
+      const g = posTiles(1).includes(mark);
+      const neg = P.positions.find(x => x.price < x.pru);
+      return all(l ? true : 'carte sans cours', g ? true : 'tuile sans cours', cls === 'pos' || cls === clsOf(1) ? true : 'couleur au-dessus du PRU : ' + cls,
+                 neg && clsOf(neg.price - neg.pru) === clsOf(-1) ? true : 'couleur en dessous du PRU');
     } finally { P = keep; ui.pos.layout = kl; }
   });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
