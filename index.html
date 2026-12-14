@@ -276,6 +276,8 @@
   .ptile .pl { display:flex; justify-content:space-between; gap:6px; font-size:11.5px; font-variant-numeric:tabular-nums; }
   .ptile .v2 { align-items:baseline; margin-top:6px; } .ptile .v { font-size:17px; font-weight:650; color:var(--text); }
   .ptile .dlab { color:var(--muted); margin-right:3px; }
+  .ptile .crs { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .poscard .dayc { text-align:right; white-space:nowrap; } .poscard .dayc .crs { color:var(--muted); margin-top:2px; font-variant-numeric:tabular-nums; }
   .ptile .wb { height:3px; border-radius:2px; background:var(--track); margin-top:6px; position:relative; }
   .ptile .wb i { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:var(--fill); }
   .ptile .wb b { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); opacity:.5; }
@@ -1815,6 +1817,33 @@ const OP_TAB_TYPES = ['achat', 'versement'];
 const CASH_PILLS = ['versement', 'solde'];
 const opTypes = () => opForm.lockTicker ? LINE_TYPES : opForm.cash ? (CASH_PILLS.includes(opForm.type) ? CASH_PILLS : [...CASH_PILLS, opForm.type]) : OP_TAB_TYPES.includes(opForm.type) ? OP_TAB_TYPES : [...OP_TAB_TYPES, opForm.type];
 
+/** ISIN saisi pour un nouveau titre : titre déjà dans le portefeuille → { held: ticker } ; titre connu (catalogue de l'exemple) → { fiche } ; sinon null */
+const ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
+function isinLookup(d, isin) {
+  const k = String(isin || '').trim().toUpperCase();
+  if (!ISIN_RE.test(k)) return null;
+  const own = d.instruments.find(i => (i.isin || '').toUpperCase() === k);
+  if (own) return { held: own.ticker };
+  const cat = sampleData().instruments.find(i => i.isin === k);
+  return cat ? { fiche: { ticker: cat.ticker, name: cat.name, isin: k, type: cat.type, sector: cat.sector, geo: cat.geo, tv: cat.tv || '' } } : null;
+}
+function onIsinTyped(v) {
+  const r = isinLookup(data, v);
+  if (!r) return false;
+  if (r.held) {
+    opForm.v.ticker = r.held; opForm.ficheOpen = false; opForm.ficheErrors = {};
+    Object.keys(opForm.errors).filter(k => k.startsWith('f.') || k === 'ticker').forEach(k => delete opForm.errors[k]);
+    const ins = data.instruments.find(i => i.ticker === r.held);
+    if (!opForm.v.price && ins && Number.isFinite(ins.price)) opForm.v.price = numStr(ins.price);
+    renderOpForm(); toast(`ISIN déjà connu : <b>${esc(r.held)}</b> sélectionné.`);
+    return true;
+  }
+  const f = opForm.fiche;
+  for (const [k, val] of Object.entries(r.fiche)) if (!String(f[k] ?? '').trim() || k === 'isin') f[k] = val;
+  renderOpForm(); toast(`Fiche préremplie : <b>${esc(r.fiche.name)}</b> (à vérifier).`);
+  const el = opHost()?.querySelector('[name="f.isin"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  return true;
+}
 const isNewTicker = () => opForm.type === 'achat' && opForm.v.ticker === '__new';
 function currentOp() {
   const newIns = isNewTicker() ? makeInstrument(opForm.fiche) : null;
@@ -2058,6 +2087,7 @@ function onOpInput(e) {
     delete opForm.errors[grp === 'v' ? key : n];
     delete opForm.ficheErrors[key];
   }
+  if (n === 'f.isin' && isNewTicker() && onIsinTyped(e.target.value)) return;
   if (n === 'v.perShare') {
     const ps = parseNum(e.target.value), t = opForm.v.ticker;
     if (ps > 0 && t) {
@@ -2233,7 +2263,7 @@ function posTable(scale) {
 const posGrid = () => posView() !== 'table' && ui.pos.layout === 'grid' && P.positions.length > 2;
 function posTiles(scale) {
   return '<div class="ptiles">' + posSorted(posFiltered()).map(p => `<article class="panel ptile" data-t="${esc(p.ticker)}" tabindex="0" title="Ouvrir la ligne">
-      <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}</div>
+      <div class="nm">${esc(p.name)}</div><div class="sub">${typeTag(p.type)} ${fmtQty(p.qty)} parts</div><div class="sub">PRU ${fmtEur(p.pru)}<span class="crs" title="Cours">${fmtEur(p.price)}${estMark(p)}</span></div>
       <div class="pl v2"><span class="v">${fmtEur(p.value, 0)}${estMark(p)}</span><span class="${clsOf(p.dayPct)}"><span class="dlab">J</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</span></div>
       <div class="pl ${clsOf(p.pv)}" style="white-space:nowrap"><span>${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</span></div>
       <div class="wb" title="Poids ${nf(p.weight, 1)} % / cible ${nf(p.targetWeight || 0, 0)} %"><i style="width:${Math.min(100, p.weight / scale * 100)}%"></i><b style="left:${Math.min(100, (p.targetWeight || 0) / scale * 100)}%"></b></div>
@@ -2245,7 +2275,7 @@ function posCards(scale) {
       const t = esc(p.ticker);
       return `<article class="panel poscard" data-t="${t}" tabindex="0" title="Ouvrir la ligne">
         <header><div><div class="nm">${esc(p.name)}</div><div class="sub">${t} ${typeTag(p.type)} · ${fmtQty(p.qty)} parts · PRU ${fmtEur(p.pru)}</div></div>
-          <div class="small ${clsOf(p.dayPct)}"><span class="dlab">Jour</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div></header>
+          <div class="small dayc"><div class="${clsOf(p.dayPct)}"><span class="dlab">Jour</span>${p.priceEstimated ? '≈' : fmtSPct(p.dayPct)}</div><div class="crs" title="Cours">${fmtEur(p.price)}${estMark(p)}</div></div></header>
         <div class="vrow"><div class="val">${fmtEur(p.value)}${estMark(p)}</div>
         <div class="pvl ${clsOf(p.pv)}">${fmtSEur(p.pv)} (${fmtSPct(p.pvPct)})</div></div>
         ${weightCell(p.weight, p.targetWeight || 0, scale)}
@@ -4624,6 +4654,21 @@ function runTests() {
     mkSafeUrl('https://ex.fr/a') === 'https://ex.fr/a' ? true : 'https refusé', mkSafeUrl('http://ex.fr/b') ? true : 'http refusé',
     mkSafeUrl('javascript:alert(1)') === '' ? true : 'javascript: accepté', mkSafeUrl(' JavaScript:alert(1)') === '' ? true : 'JavaScript: accepté',
     mkSafeUrl('data:text/html,x') === '' ? true : 'data: accepté', mkSafeUrl('') === '' && mkSafeUrl(null) === '' ? true : 'vide accepté'));
+  test('ISIN : titre détenu → sélectionné ; titre du catalogue → fiche préremplie ; inconnu ou incomplet → rien', () => {
+    const d0 = emptyData(); d0.instruments = [{ ticker: 'XX', isin: 'FR0000000001', name: 'X', type: 'Action', targetWeight: 0 }];
+    const a = isinLookup(d0, ' fr0000000001 '), b = isinLookup(d0, 'LU1681043599'), c = isinLookup(d0, 'FR0000000002'), e = isinLookup(d0, 'LU16810');
+    return all(a && a.held === 'XX' ? true : 'détenu non trouvé', b && b.fiche && b.fiche.ticker === 'CW8' && b.fiche.type === 'ETF' && b.fiche.geo === 'Monde' ? true : 'catalogue : ' + JSON.stringify(b),
+               c === null ? true : 'inconnu trouvé', e === null ? true : 'ISIN incomplet accepté');
+  });
+  test('Positions : cours affiché dans les cartes et la grille', () => {
+    const keep = P, kl = ui.pos.layout;
+    try {
+      P = computePortfolio(sampleData()); const p = P.positions[0], want = fmtEur(p.price);
+      ui.pos.layout = 'list'; const l = posCards(1).includes(`class="crs" title="Cours">${want}`);
+      const g = posTiles(1).includes(`class="crs" title="Cours">${want}`);
+      return all(l ? true : 'carte sans cours', g ? true : 'tuile sans cours');
+    } finally { P = keep; ui.pos.layout = kl; }
+  });
   test('Remise à zéro : solde à 0 € (correction) et effacement des mouvements annulable', () => {
     const d0 = sampleData(); d0.settings.autoTopUp = false; const before = computePortfolio(d0).totals;
     const z = computePortfolio({ ...d0, journal: [...d0.journal, cashZeroOp('2099-01-01')] }).totals;
