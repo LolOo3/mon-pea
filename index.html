@@ -1035,7 +1035,25 @@
       </label>
     </section>
     <section>
-      <h3>Cours réels — Google Sheets</h3>
+      <h3>Cours réels</h3>
+      <label class="field">Source des cours
+        <select id="setQuoteSrc">
+          <option value="auto">Automatique : Worker, puis Google Sheets en secours</option>
+          <option value="worker">Worker seulement</option>
+          <option value="sheets">Google Sheets seulement</option>
+        </select>
+      </label>
+      <label class="field">Adresse du Worker
+        <input type="url" id="setWorkerUrl" placeholder="https://relais-cours.mon-pea.workers.dev" spellcheck="false" autocomplete="off">
+        <small class="hint">Vide : adresse par défaut. Cours Yahoo, environ 15 min de délai.</small>
+      </label>
+      <div class="row-btns">
+        <button class="btn primary" id="btnWorkerTest">Enregistrer et lire les cours</button>
+      </div>
+      <div class="sheetstatus" id="workerStatus" aria-live="polite"></div>
+    </section>
+    <section>
+      <h3>Google Sheets (secours)</h3>
       <ol class="steps">
         <li><button class="btn" id="btnSheetCopy">📋 Copier mes titres</button> puis collez en A1 d'une <a href="https://sheets.new" target="_blank" rel="noopener">nouvelle feuille Google</a>.</li>
         <li>Dans la feuille : <b>Partager</b> → « Tous les utilisateurs disposant du lien » → <b>Copier le lien</b>.</li>
@@ -1682,10 +1700,10 @@ function renderHeaderInfo() {
   lp.classList.toggle('err', !!sheet.error && !sheet.busy);
   lp.title = sheet.error || '';
   const short = s => s.slice(0, 10) === nowLocal().slice(0, 10) ? s.slice(11, 16) : `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`;
-  lp.classList.toggle('off', !sheet.busy && !sheet.error && !(data.settings.sheetUrl && lf));
+  lp.classList.toggle('off', !sheet.busy && !sheet.error && !(autoQuotesOn() && lf));
   if (sheet.busy) lp.innerHTML = '<span class="lw">Actualisation</span>…';
   else if (sheet.error) lp.innerHTML = '<span class="lw">Cours : </span>échec';
-  else if (data.settings.sheetUrl && lf) { lp.innerHTML = '<span class="lw">Cours </span>' + short(lf); lp.title = 'Cours actualisés ' + fmtWhen(lf); }
+  else if (autoQuotesOn() && lf) { lp.innerHTML = '<span class="lw">Cours </span>' + short(lf); lp.title = 'Cours actualisés ' + fmtWhen(lf); }
   else {
     const dates = data.instruments.map(i => i.priceDate).filter(Boolean).sort();
     lp.innerHTML = '<span class="lw">Dernier cours : </span>' + (dates.length ? fmtDate(dates.at(-1)) : '—');
@@ -1785,6 +1803,7 @@ function makeInstrument(f, existing) {
     price: existing ? existing.price : null, dayPct: existing ? existing.dayPct : 0, priceDate: existing ? existing.priceDate : null,
     ...(existing && existing.priceSrc ? { priceSrc: existing.priceSrc } : {}),
     ...(String(f.tv || '').trim() ? { tv: String(f.tv).trim().toUpperCase() } : {}),
+    ...(String(f.yahoo || '').trim() ? { yahoo: String(f.yahoo).trim().toUpperCase() } : {}),
   };
 }
 
@@ -1851,8 +1870,8 @@ function checkOp(d, op, newIns, editId) {
    Onglet Opération — formulaire
    ===================================================================== */
 const blankValues = date => ({ date: date || todayIso(), ticker: '', qty: '', price: '', amount: '', fees: '', note: '', perShare: '', useCash: null });
-const blankFiche = () => ({ ticker: '', name: '', isin: '', type: 'ETF', sector: '', geo: '', targetWeight: '', divPerShare: '', tv: '' });
-const ficheFrom = i => ({ ticker: i.ticker, name: i.name || '', isin: i.isin || '', tv: i.tv || '', type: i.type || 'Action', sector: i.sector || '', geo: i.geo || '',
+const blankFiche = () => ({ ticker: '', name: '', isin: '', type: 'ETF', sector: '', geo: '', targetWeight: '', divPerShare: '', tv: '', yahoo: '' });
+const ficheFrom = i => ({ ticker: i.ticker, name: i.name || '', isin: i.isin || '', tv: i.tv || '', yahoo: i.yahoo || '', type: i.type || 'Action', sector: i.sector || '', geo: i.geo || '',
                           targetWeight: numStr(i.targetWeight || 0), divPerShare: numStr(i.divPerShare || 0) });
 const freshOpForm = (type = 'achat', date) => ({ type, editId: null, lockTicker: false, returnTo: null, v: blankValues(date), fiche: blankFiche(), ficheOpen: false, errors: {}, ficheErrors: {} });
 let opForm = freshOpForm();
@@ -2557,19 +2576,20 @@ function renderLine() {
   const f = ln.fiche, e = ln.errors;
   const sectors = [...new Set(data.instruments.map(i => i.sector).filter(Boolean))].sort();
   const geos = [...new Set(data.instruments.map(i => i.geo).filter(Boolean))].sort();
-  const fromSheet = ins && ins.priceSrc === 'sheets';
-  const priceHint = (ins && Number.isFinite(ins.price) ? (ins.priceDate ? `${fromSheet ? 'Google Sheets' : 'Saisi à la main'}, le ${fmtDate(ins.priceDate)}` : 'Cours d\'exemple') : 'Vide : valorisé au dernier prix payé')
-    + (data.settings.sheetUrl ? ' · remplacé à chaque actualisation de la feuille' : '');
+  const srcName = { sheets: 'Google Sheets', worker: 'Cours automatique' }[ins && ins.priceSrc] || 'Saisi à la main';
+  const priceHint = (ins && Number.isFinite(ins.price) ? (ins.priceDate ? `${srcName}, le ${fmtDate(ins.priceDate)}` : 'Cours d\'exemple') : 'Vide : valorisé au dernier prix payé')
+    + (autoQuotesOn() ? ' · remplacé à chaque actualisation' : '');
   document.getElementById('lnBottom').innerHTML = `
     <section class="lnsec"><h3>Opérations<span class="sub">${ops.length}</span></h3>
       ${opRowsHtml(ops, { empty: 'Aucune opération sur ce titre.' })}</section>
     <details class="lnsec lnfiche"${ln.ficheOpen || Object.keys(e).length ? ' open' : ''}><summary><h3>Cours, fiche et outils</h3></summary>
       <div class="fgrid">
         ${field('l.price', 'Cours actuel (€)', ln.price, { mode: 'decimal', err: e.price, hint: priceHint, ph: 'ex. 548,30' })}
-        ${field('l.dayPct', 'Variation du jour (%)', ln.dayPct, { mode: 'decimal', err: e.dayPct, ph: 'ex. -0,35', hint: data.settings.sheetUrl ? 'Fournie par Google Sheets' : 'Automatique avec Google Sheets (Paramètres)' })}
+        ${field('l.dayPct', 'Variation du jour (%)', ln.dayPct, { mode: 'decimal', err: e.dayPct, ph: 'ex. -0,35', hint: autoQuotesOn() ? 'Fournie à chaque actualisation' : 'Automatique avec une source de cours (Paramètres)' })}
         ${field('l.name', 'Nom', f.name, { err: e.name, cls: 'full' })}
         ${field('l.isin', 'ISIN', f.isin)}
         ${field('l.tv', 'Code TradingView', f.tv, { ph: tvSymbol({ ticker: ln.ticker }), hint: 'Pour le graphique. Vide = automatique ; à changer si le graphique reste vide' })}
+        ${field('l.yahoo', 'Code Yahoo', f.yahoo, { ph: yahooSymbol({ ticker: ln.ticker }), hint: 'Pour les cours automatiques. Vide = automatique (ticker + .PA) ; à changer pour un titre hors Paris' })}
         ${field('l.type', 'Type', '', { select: ['ETF', 'Action'].map(t => `<option${f.type === t ? ' selected' : ''}>${t}</option>`).join('') })}
         ${field('l.sector', 'Secteur', f.sector, { attrs: 'list="dlLnSectors"' })}
         ${field('l.geo', 'Zone géographique', f.geo, { attrs: 'list="dlLnGeos"' })}
@@ -3655,7 +3675,7 @@ function evolution(d, series, benches, nowIso) {
   const flowsOf = upto => ops.filter(o => o.date <= upto && (o.type === 'versement' || o.type === 'retrait'));
   const benchPx = (b, iso, isNow) => {
     const k = normTicker(b.code), ins = d.instruments.find(i => normTicker(i.ticker) === k);
-    if (isNow && ins && Number.isFinite(ins.price) && ins.priceSrc === 'sheets') return ins.price;
+    if (isNow && ins && Number.isFinite(ins.price) && (ins.priceSrc === 'sheets' || ins.priceSrc === 'worker')) return ins.price;
     return priceAt(series[k], iso, true);
   };
   const firstFlow = (ops.find(o => o.type === 'versement') || ops[0]).date;
@@ -3854,13 +3874,13 @@ function quotesFromRows(rows) {
   return { quotes, invalid, lastTrade };
 }
 /** Applique les cours aux titres (copie) ; les titres absents gardent leur dernier cours */
-function applyQuotes(instruments, quotes, now) {
+function applyQuotes(instruments, quotes, now, src = 'sheets') {
   const updated = [], missing = [];
   const list = instruments.map(ins => {
     const q = quotes[normTicker(ins.ticker)];
     if (!q) { missing.push(ins.ticker); return ins; }
     updated.push(ins.ticker);
-    return { ...ins, price: q.price, dayPct: q.dayPct, priceDate: now.slice(0, 10), priceSrc: 'sheets' };
+    return { ...ins, price: q.price, dayPct: q.dayPct, priceDate: now.slice(0, 10), priceSrc: src };
   });
   return { instruments: list, updated, missing };
 }
@@ -3911,14 +3931,15 @@ function loadGviz(id, gid, sheetName) {
 let sheet = { busy: false, error: null, updated: 0, missing: [], invalid: [], at: 0 };
 /** Avertissements affichés dans le bandeau : titres détenus sans cours dans la feuille */
 function sheetWarnings() {
-  if (!data.settings.sheetUrl || sheet.error || !sheet.at) return [];
+  if (!autoQuotesOn() || sheet.error || !sheet.at) return [];
   const held = new Set(P.positions.map(p => p.ticker));
   const miss = sheet.missing.filter(t => held.has(t));
   const bad = miss.filter(t => sheet.invalid.includes(normTicker(t)));
   const absent = miss.filter(t => !bad.includes(t));
   const out = [];
-  if (absent.length) out.push(`Absents de la feuille Google : <b>${absent.map(esc).join(', ')}</b> — dernier cours connu conservé.`);
-  if (bad.length) out.push(`Cours illisible dans la feuille (#N/A ?) : <b>${bad.map(esc).join(', ')}</b> — vérifiez le code de cotation.`);
+  const w = sheet.src === 'worker';
+  if (absent.length) out.push(`${w ? 'Cours introuvables' : 'Absents de la feuille Google'} : <b>${absent.map(esc).join(', ')}</b> — dernier cours connu conservé.${w ? ' Vérifiez le « Code Yahoo » dans la fiche du titre.' : ''}`);
+  if (bad.length) out.push(`${w ? 'Cours inutilisable (pas en euros ?)' : 'Cours illisible dans la feuille (#N/A ?)'} : <b>${bad.map(esc).join(', ')}</b> — vérifiez le code de cotation.`);
   return out;
 }
 const SHARE_HELP = 'Dans la feuille : bouton « Partager » → Accès général → « Tous les utilisateurs disposant du lien » → Copier le lien, puis collez ce lien ici.';
@@ -3934,16 +3955,74 @@ function sheetErrorText(e, kind) {
   if (kind === 'csv') return 'Lien de publication illisible depuis l\'appli. Utilisez plutôt le lien de partage. ' + SHARE_HELP;
   return 'Feuille introuvable ou non partagée : vérifiez que le lien est complet. ' + SHARE_HELP;
 }
-/** Lit la feuille et met à jour les cours. silent : pas de message si tout va bien (ouverture, retour sur l'appli) */
-async function fetchQuotes({ silent = false } = {}) {
-  const url = data.settings.sheetUrl;
-  if (!url) {
-    if (!silent) { openSettings(); document.getElementById('setSheetUrl').focus(); toast('Collez d\'abord le lien de votre feuille Google'); }
-    return null;
+/* ---------- Cours par le Worker Cloudflare (étape 21, A3) ---------- */
+const DEFAULT_WORKER = 'https://relais-cours.mon-pea.workers.dev';
+/** Adresse saisie → adresse de base du Worker (https, sans / final), '' si vide, null si invalide */
+function workerBase(raw) {
+  const u = String(raw ?? '').trim();
+  if (!u) return '';
+  try {
+    const x = new URL(u);
+    if (x.protocol !== 'https:' || x.username || x.password) return null;
+    return (x.origin + x.pathname).replace(/\/+$/, '');
+  } catch (e) { return null; }
+}
+const workerUrl = () => workerBase(data.settings.workerUrl) || DEFAULT_WORKER;
+const quoteMode = () => ['worker', 'sheets'].includes(data.settings.quoteSrc) ? data.settings.quoteSrc : 'auto';
+const autoQuotesOn = () => quoteMode() !== 'sheets' || !!data.settings.sheetUrl;
+/** Code Yahoo d'un titre : saisi dans la fiche, sinon ticker de Paris (« CW8 » → « CW8.PA », « EPA:CW8 » → « CW8.PA ») */
+const YAHOO_PLACES = { EPA: 'PA', AMS: 'AS', EBR: 'BR', ELI: 'LS', BIT: 'MI', ETR: 'DE', FRA: 'F', LON: 'L', SWX: 'SW' };
+function yahooSymbol(ins) {
+  if (ins && ins.yahoo) return String(ins.yahoo).toUpperCase();
+  const t = String((ins && ins.ticker) || '').trim().toUpperCase(), m = /^([A-Z]+):(.+)$/.exec(t);
+  if (m) return YAHOO_PLACES[m[1]] ? `${m[2]}.${YAHOO_PLACES[m[1]]}` : m[2];
+  return /\.[A-Z]{1,3}$/.test(t) ? t : t + '.PA';
+}
+/** Heure ISO (UTC) → 'AAAA-MM-JJTHH:MM' à l'heure locale */
+const isoToLocal = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
+/** Réponse du Worker → cours par ticker de l'appli (même forme que quotesFromRows). Cours hors euros = inutilisable */
+function quotesFromWorker(resp, instruments) {
+  const cours = (resp && resp.cours) || {}, quotes = {}, invalid = [];
+  let lastTrade = '';
+  for (const ins of instruments) {
+    const q = cours[yahooSymbol(ins)], t = normTicker(ins.ticker);
+    if (!q || q.erreur) continue;
+    if (!(q.prix > 0) || (q.devise && q.devise !== 'EUR')) { invalid.push(t); continue; }
+    quotes[t] = { price: q.prix, dayPct: Number.isFinite(q.variation) && q.variation > -100 ? q.variation : 0 };
+    const tt = q.heure ? isoToLocal(q.heure) : '';
+    if (tt > lastTrade) lastTrade = tt;
   }
-  if (sheet.busy) return null;
-  sheet.busy = true; sheet.error = null; renderHeaderInfo(); renderSheetStatus();
-  let result = null;
+  return { quotes, invalid, lastTrade };
+}
+async function readWorkerQuotes(instruments) {
+  const syms = [...new Set(instruments.map(yahooSymbol))].filter(Boolean);
+  if (!syms.length) throw new Error('noins');
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const out = { quotes: {}, invalid: [], lastTrade: '' };
+    for (let i = 0; i < syms.length; i += 40) {   // 40 titres par appel au plus
+      const res = await fetch(`${workerUrl()}/cours?s=${encodeURIComponent(syms.slice(i, i + 40).join(','))}`, { cache: 'no-store', signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const r = quotesFromWorker(await res.json(), instruments);
+      Object.assign(out.quotes, r.quotes); out.invalid.push(...r.invalid);
+      if (r.lastTrade > out.lastTrade) out.lastTrade = r.lastTrade;
+    }
+    out.invalid = out.invalid.filter(t => !out.quotes[t]);
+    if (!Object.keys(out.quotes).length) throw new Error('empty');
+    return out;
+  } catch (e) { throw e.name === 'AbortError' ? new Error('timeout') : e; }
+  finally { clearTimeout(timer); }
+}
+function workerErrorText(e) {
+  const m = e.message;
+  if (navigator.onLine === false) return 'Pas de connexion Internet.';
+  if (m === 'noins') return 'Aucun titre à actualiser.';
+  if (m === 'empty') return 'Le Worker n\'a trouvé aucun cours : vérifiez les codes Yahoo des titres.';
+  if (m === 'timeout') return 'Le Worker ne répond pas : réessayez dans un moment.';
+  if (/^HTTP/.test(m)) return `Le Worker a répondu ${m.replace('HTTP ', 'erreur ')} : vérifiez son adresse.`;
+  return 'Worker injoignable : vérifiez son adresse (Paramètres).';
+}
+async function readSheetQuotes(url) {
   const src = sheetSource(url);
   try {
     if (src.error) throw new Error('html');
@@ -3956,17 +4035,37 @@ async function fetchQuotes({ silent = false } = {}) {
       if (/^\s*</.test(text)) throw new Error('html');
       rows = parseCsv(text);
     }
-    const { quotes, invalid, lastTrade } = quotesFromRows(rows);
-    if (!Object.keys(quotes).length) throw new Error('empty');
+    const r = quotesFromRows(rows);
+    if (!Object.keys(r.quotes).length) throw new Error('empty');
+    return r;
+  } catch (e) { throw new Error(sheetErrorText(e, src.kind)); }
+}
+
+/** Lit les cours (Worker, puis Google Sheets en secours, selon Paramètres) et les applique.
+    silent : pas de message si tout va bien (ouverture, retour sur l'appli) */
+async function fetchQuotes({ silent = false } = {}) {
+  const mode = quoteMode(), url = data.settings.sheetUrl;
+  const useW = mode !== 'sheets', useS = mode !== 'worker' && !!url;
+  if (!useW && !useS) {
+    if (!silent) { openSettings(); document.getElementById('setSheetUrl').focus(); toast('Collez d\'abord le lien de votre feuille Google'); }
+    return null;
+  }
+  if (sheet.busy) return null;
+  if (useW && !data.instruments.length) { if (!silent) toast('Aucun titre à actualiser pour l\'instant'); return null; }
+  sheet.busy = true; sheet.error = null; sheet.errW = null; renderHeaderInfo(); renderSheetStatus();
+  let result = null, r = null, src = null, errW = null, errS = null;
+  if (useW) { try { r = await readWorkerQuotes(data.instruments); src = 'worker'; } catch (e) { errW = workerErrorText(e); } }
+  if (!r && useS) { try { r = await readSheetQuotes(url); src = 'sheets'; } catch (e) { errS = e.message; } }
+  if (r) {
     const now = nowLocal();
-    result = applyQuotes(data.instruments, quotes, now);
-    histRecord(quotes, now.slice(0, 10));
-    sheet = { busy: false, error: null, updated: result.updated.length, missing: result.missing, invalid, at: Date.now() };
-    update(d => { d.instruments = result.instruments; d.settings.lastFetch = now; if (lastTrade) d.settings.lastTrade = lastTrade; });
-    if (EVO_ENABLED && sheetSource(url).kind === 'gviz' && (!hist || !hist.at || !(Date.now() - Date.parse(hist.at) < 6 * 3600e3))) fetchHistory({ silent: true });   // historique relu au plus toutes les 6 h
-    if (!silent) toast(`Cours actualisés : ${result.updated.length} titre${result.updated.length > 1 ? 's' : ''}${result.missing.length ? ` · ${result.missing.length} absent${result.missing.length > 1 ? 's' : ''} de la feuille` : ''}`);
-  } catch (e) {
-    sheet = { ...sheet, busy: false, error: sheetErrorText(e, src.kind) };
+    result = applyQuotes(data.instruments, r.quotes, now, src);
+    histRecord(r.quotes, now.slice(0, 10));
+    sheet = { busy: false, error: null, errW, src, updated: result.updated.length, missing: result.missing, invalid: r.invalid, at: Date.now() };
+    update(d => { d.instruments = result.instruments; d.settings.lastFetch = now; if (r.lastTrade) d.settings.lastTrade = r.lastTrade; });
+    if (EVO_ENABLED && url && sheetSource(url).kind === 'gviz' && (!hist || !hist.at || !(Date.now() - Date.parse(hist.at) < 6 * 3600e3))) fetchHistory({ silent: true });   // historique relu au plus toutes les 6 h
+    if (!silent) toast(`Cours actualisés${src === 'sheets' && useW ? ' (Google Sheets, secours)' : ''} : ${result.updated.length} titre${result.updated.length > 1 ? 's' : ''}${result.missing.length ? ` · ${result.missing.length} sans cours` : ''}`);
+  } else {
+    sheet = { ...sheet, busy: false, error: errS || errW, errW, src: errS ? 'sheets' : 'worker' };
     refreshAll();
     if (!silent) toast('Échec de l\'actualisation des cours — détails dans Paramètres');
   }
@@ -3974,15 +4073,23 @@ async function fetchQuotes({ silent = false } = {}) {
   return result;
 }
 function renderSheetStatus() {
-  const el = document.getElementById('sheetStatus');
-  if (!el) return;
-  const s = data.settings;
-  if (sheet.busy) el.innerHTML = 'Lecture de la feuille…';
-  else if (sheet.error) el.innerHTML = `<span class="bad">✗ ${esc(sheet.error)}</span>`;
-  else if (s.sheetUrl && sheet.at) {
-    const n = sheet.updated;
-    el.innerHTML = `<span class="ok">✓ ${n} titre${n > 1 ? 's' : ''} mis à jour</span> (cours ${fmtWhen(s.lastFetch)})${sheet.missing.length ? `<br>Absents de la feuille : ${sheet.missing.map(esc).join(', ')}` : ''}`;
-  } else if (s.sheetUrl && s.lastFetch) el.innerHTML = `Dernière lecture : ${fmtWhen(s.lastFetch)}.`;
+  const el = document.getElementById('sheetStatus'), wl = document.getElementById('workerStatus');
+  if (!el || !wl) return;
+  const s = data.settings, mode = quoteMode();
+  const okHtml = absentLabel => { const n = sheet.updated;
+    return `<span class="ok">✓ ${n} titre${n > 1 ? 's' : ''} mis à jour</span> (cours ${fmtWhen(s.lastFetch)})${sheet.missing.length ? `<br>${absentLabel} : ${sheet.missing.map(esc).join(', ')}` : ''}`; };
+  // Worker
+  if (mode === 'sheets') wl.innerHTML = '';
+  else if (sheet.busy) wl.innerHTML = 'Lecture des cours…';
+  else if (sheet.errW) wl.innerHTML = `<span class="bad">✗ ${esc(sheet.errW)}</span>${sheet.src === 'sheets' && !sheet.error ? '<br>Google Sheets utilisé en secours.' : ''}`;
+  else if (sheet.at && sheet.src === 'worker') wl.innerHTML = okHtml('Sans cours (vérifiez le code Yahoo)');
+  else wl.innerHTML = '';
+  // Google Sheets
+  if (mode === 'worker') el.innerHTML = s.sheetUrl ? 'Non utilisée : source « Worker seulement ».' : '';
+  else if (sheet.busy) el.innerHTML = s.sheetUrl && mode === 'sheets' ? 'Lecture de la feuille…' : '';
+  else if (sheet.error && sheet.src === 'sheets') el.innerHTML = `<span class="bad">✗ ${esc(sheet.error)}</span>`;
+  else if (s.sheetUrl && sheet.at && sheet.src === 'sheets') el.innerHTML = okHtml('Absents de la feuille');
+  else if (s.sheetUrl && s.lastFetch && mode === 'sheets') el.innerHTML = `Dernière lecture : ${fmtWhen(s.lastFetch)}.`;
   else el.innerHTML = '';
 }
 /** Texte à coller en A1 d'une feuille vide : un titre par ligne avec les formules GOOGLEFINANCE */
@@ -4003,7 +4110,7 @@ document.getElementById('btnSheetTest').addEventListener('click', () => {
   if (!r.url) {
     sheet = { busy: false, error: null, updated: 0, missing: [], invalid: [], at: 0 };
     update(d => { d.settings.sheetUrl = ''; d.settings.lastFetch = null; });
-    renderSheetStatus(); toast('Lien de la feuille retiré : cours saisis à la main');
+    renderSheetStatus(); toast(quoteMode() === 'sheets' ? 'Lien de la feuille retiré : cours saisis à la main' : 'Lien de la feuille retiré');
     return;
   }
   inp.value = r.url;
@@ -4027,7 +4134,7 @@ document.getElementById('btnSheetCopy').addEventListener('click', async () => {
 });
 // Retour sur l'appli : actualisation si les cours ont plus de 15 minutes
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && data.settings.sheetUrl && !TEST_MODE && Date.now() - sheet.at > 15 * 60000) fetchQuotes({ silent: true });
+  if (document.visibilityState === 'visible' && autoQuotesOn() && !TEST_MODE && Date.now() - sheet.at > 15 * 60000) fetchQuotes({ silent: true });
 });
 
 /* =====================================================================
@@ -4046,8 +4153,28 @@ function renderSettings() {
   }
   const su = document.getElementById('setSheetUrl');
   if (document.activeElement !== su) su.value = data.settings.sheetUrl || '';
+  document.getElementById('setQuoteSrc').value = quoteMode();
+  const wu = document.getElementById('setWorkerUrl');
+  if (document.activeElement !== wu) wu.value = workerBase(data.settings.workerUrl) || '';
   renderSheetStatus();
 }
+document.getElementById('setQuoteSrc').addEventListener('change', e => {
+  const v = e.target.value;
+  sheet = { busy: false, error: null, errW: null, updated: 0, missing: [], invalid: [], at: 0 };
+  update(d => { d.settings.quoteSrc = v; });
+  toast({ auto: 'Cours : Worker, puis Google Sheets en secours', worker: 'Cours : Worker seulement', sheets: 'Cours : Google Sheets seulement' }[v] || '');
+  if (v === 'sheets' && !data.settings.sheetUrl) return;
+  fetchQuotes({ silent: true });
+});
+document.getElementById('btnWorkerTest').addEventListener('click', () => {
+  const inp = document.getElementById('setWorkerUrl'), b = workerBase(inp.value);
+  if (b === null) { sheet = { ...sheet, errW: 'Adresse invalide : elle commence par https://', at: 0 }; renderSheetStatus(); return; }
+  inp.value = b;
+  update(d => { if (b && b !== DEFAULT_WORKER) d.settings.workerUrl = b; else delete d.settings.workerUrl; });
+  if (quoteMode() === 'sheets') update(d => { d.settings.quoteSrc = 'auto'; });
+  fetchQuotes();
+});
+document.getElementById('setWorkerUrl').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btnWorkerTest').click(); });
 document.getElementById('setOpenDate').addEventListener('change', e => {
   const v = e.target.value;
   if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
@@ -4126,11 +4253,12 @@ document.getElementById('fileImport').addEventListener('change', e => {
   file.text().then(importText);
   e.target.value = '';
 });
-/** Tout remettre à zéro : titres, opérations, espèces, plafond, autres épargnes, DCA. Seul le lien Google Sheets est gardé. */
+/** Tout remettre à zéro : titres, opérations, espèces, plafond, autres épargnes, DCA. Seuls le lien Google Sheets et la source des cours sont gardés. */
 function fullReset() {
   if (!confirm('Tout remettre à zéro ?\n\nTitres, opérations, espèces, plafond, autres épargnes et réglages DCA seront effacés de ce navigateur (le lien Google Sheets est gardé).\n\nUne copie de sauvegarde va être téléchargée juste avant (fichier « …-avant-reinitialisation.json »).')) return;
   exportData('-avant-reinitialisation');
   const d = emptyData(); d.settings.lastExport = todayIso(); d.settings.sheetUrl = data.settings.sheetUrl || '';
+  for (const k of ['workerUrl', 'quoteSrc']) if (data.settings[k]) d.settings[k] = data.settings[k];
   try { localStorage.removeItem(HIST_KEY); } catch (e) {}
   hist = null;
   if (cashOpen()) closeCash();
@@ -4996,6 +5124,37 @@ function runTests() {
     } finally { P = keep; pruIn = kin; renderPru(); }
   });
 
+  // ---------- Étape 21 A3 : cours par le Worker ----------
+  test('Code Yahoo : ticker de Paris + .PA, EPA: converti, code saisi prioritaire', () => {
+    const eq = (l, g, w) => g === w ? true : `${l} : ${g}`;
+    return all(eq('CW8', yahooSymbol({ ticker: 'CW8' }), 'CW8.PA'), eq('EPA:', yahooSymbol({ ticker: 'EPA:AI' }), 'AI.PA'),
+               eq('saisi', yahooSymbol({ ticker: 'X', yahoo: 'aapl' }), 'AAPL'), eq('.PA', yahooSymbol({ ticker: 'MC.PA' }), 'MC.PA'));
+  });
+  test('Fiche : code Yahoo gardé si saisi, absent sinon', () => {
+    const f = makeInstrument({ ...blankFiche(), ticker: 'X', name: 'X', yahoo: ' aapl ' }), g = makeInstrument({ ...blankFiche(), ticker: 'Y', name: 'Y' });
+    return all(f.yahoo === 'AAPL' ? true : f.yahoo, 'yahoo' in g ? 'vide gardé' : true, ficheFrom(f).yahoo === 'AAPL' ? true : 'ficheFrom');
+  });
+  test('Réponse du Worker → cours : correspondance des tickers, hors euros refusé, erreur ignorée, variation absente = 0', () => {
+    const ins = [{ ticker: 'CW8' }, { ticker: 'AI' }, { ticker: 'US', yahoo: 'AAPL' }, { ticker: 'ZZ' }];
+    const r = quotesFromWorker({ cours: { 'CW8.PA': { prix: 673.96, variation: -0.29, devise: 'EUR', heure: '2026-12-16T15:40:17.000Z' },
+      'AI.PA': { prix: 181.72, variation: null, devise: 'EUR' }, AAPL: { prix: 250, variation: 1, devise: 'USD' }, 'ZZ.PA': { erreur: 'Introuvable' } } }, ins);
+    return all(expect('CW8', r.quotes.CW8?.price, 673.96), expect('var', r.quotes.CW8?.dayPct, -0.29), expect('AI var', r.quotes.AI?.dayPct, 0),
+               r.invalid.join() === 'US' ? true : 'invalides : ' + r.invalid, 'ZZ' in r.quotes ? 'erreur lue' : true, r.lastTrade === isoToLocal('2026-12-16T15:40:17.000Z') && r.lastTrade ? true : 'heure ' + r.lastTrade);
+  });
+  test('Adresse du Worker : / final retiré, http refusé, vide = défaut ; source par défaut automatique', () => {
+    const keep = data.settings;
+    try {
+      data.settings = { ...keep, workerUrl: undefined, quoteSrc: undefined, sheetUrl: '' };
+      return all(workerBase('https://a.b.workers.dev/') === 'https://a.b.workers.dev' ? true : workerBase('https://a.b.workers.dev/'), workerBase('http://a.dev') === null ? true : 'http accepté',
+                 workerBase(' ') === '' ? true : 'vide', workerUrl() === DEFAULT_WORKER ? true : workerUrl(), quoteMode() === 'auto' ? true : quoteMode(), autoQuotesOn() ? true : 'cours auto éteints',
+                 document.querySelectorAll('#setQuoteSrc option').length === 3 ? true : 'menu source');
+    } finally { data.settings = keep; }
+  });
+  test('Cours du Worker appliqués avec la source « worker »', () => {
+    const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
+    return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
+  });
+
   const failed = results.filter(t => !t.ok);
   console.table(results);
   showBanner(failed.length ? 'err' : 'ok',
@@ -5013,7 +5172,7 @@ data = TEST_MODE ? sampleData() : loadData();   // les tests d'affichage tournen
 if (storageOk && !TEST_MODE) { try { if (!localStorage.getItem(DATA_KEY)) localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (e) {} }
 refreshAll();
 if (TEST_MODE) runTests();
-else if (data.settings.sheetUrl) fetchQuotes({ silent: true });
+else if (autoQuotesOn()) fetchQuotes({ silent: true });
 </script>
 </body>
 </html>
