@@ -4293,7 +4293,7 @@ function renderPru() {
     </section>` : ''}`;
   if (focusName) {
     const n = el.querySelector(`[name="${focusName}"]`);
-    if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch (err) {} }
+    if (n && n.tagName !== 'SELECT') { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch (err) {} }
   }
 }
 
@@ -4321,7 +4321,10 @@ function pruRefresh() {
   });
   v().addEventListener('change', e => {
     if (e.target.name !== 'pr.src') return;
-    const mode = pruIn.mode; pruIn = pruInFrom(e.target.value); pruIn.mode = mode; renderPru();
+    // On garde le menu lui-même (sur iPhone, « change » arrive pendant que la roue de choix est encore ouverte) :
+    // on redessine autour puis on remet l'élément d'origine à sa place.
+    const keep = e.target, mode = pruIn.mode; pruIn = pruInFrom(keep.value); pruIn.mode = mode; renderPru();
+    const fresh = v().querySelector('select[name="pr.src"]'); if (fresh && fresh !== keep) fresh.replaceWith(keep);
   });
   const openSim = id => {
     const s = (data.pruSims || []).find(x => x.id === id); if (!s) return;
