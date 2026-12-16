@@ -2590,7 +2590,9 @@ function renderLine() {
         ${field('l.name', 'Nom', f.name, { err: e.name, cls: 'full' })}
         ${field('l.isin', 'ISIN', f.isin)}
         ${field('l.tv', 'Code TradingView', f.tv, { ph: tvSymbol({ ticker: ln.ticker }), hint: 'Pour le graphique. Vide = automatique ; à changer si le graphique reste vide' })}
-        ${field('l.yahoo', 'Code Yahoo', f.yahoo, { ph: yahooSymbol({ ticker: ln.ticker }), hint: 'Pour les cours automatiques. Vide = automatique (ticker + .PA) ; à changer pour un titre hors Paris' })}
+        ${(() => { const pl = f.place || yahooPlace(ln.ticker, f.yahoo);
+          return field('l.place', 'Place de cotation', '', { select: [...PLACES.map(([k, l]) => `<option value="${k}"${pl === k ? ' selected' : ''}>${l}</option>`), `<option value="autre"${pl === 'autre' ? ' selected' : ''}>Autre (code Yahoo)</option>`].join(''), hint: 'Pour les cours automatiques' })
+            + (pl === 'autre' ? field('l.yahoo', 'Code Yahoo', f.yahoo, { ph: 'ex. ' + ln.ticker + '.VI', hint: 'Code du titre sur fr.finance.yahoo.com' }) : ''); })()}
         ${field('l.type', 'Type', '', { select: ['ETF', 'Action'].map(t => `<option${f.type === t ? ' selected' : ''}>${t}</option>`).join('') })}
         ${field('l.sector', 'Secteur', f.sector, { attrs: 'list="dlLnSectors"' })}
         ${field('l.geo', 'Zone géographique', f.geo, { attrs: 'list="dlLnGeos"' })}
@@ -2646,7 +2648,17 @@ lineModal.addEventListener('input', e => {
   if (fe && fe.classList.contains('invalid')) { fe.classList.remove('invalid'); fe.querySelector('small.err')?.remove(); delete ln.errors[key]; }
 });
 lineModal.addEventListener('toggle', e => { if (ln && e.target.matches('details.lnfiche')) ln.ficheOpen = e.target.open; }, true);
-lineModal.addEventListener('change', e => { if (ln && e.target.name === 'l.type') ln.fiche.type = e.target.value; });
+lineModal.addEventListener('change', e => {
+  if (!ln) return;
+  if (e.target.name === 'l.type') ln.fiche.type = e.target.value;
+  if (e.target.name === 'l.place') {   // place choisie → code Yahoo (ticker + suffixe) ; « Autre » → champ libre
+    const v = e.target.value;
+    ln.fiche.place = v;
+    ln.fiche.yahoo = v === 'autre' ? (ln.fiche.yahoo || '') : v === 'PA' ? '' : `${normTicker(ln.ticker)}.${v}`;
+    renderLine();
+    if (v === 'autre') lineModal.querySelector('[name="l.yahoo"]')?.focus();
+  }
+});
 lineModal.addEventListener('click', e => {
   if (e.target === lineModal || e.target.closest('#lnClose')) return closeLine();
   if (e.target.closest('#lnOpHost')) return;
@@ -3979,6 +3991,16 @@ function yahooSymbol(ins) {
   if (m) return YAHOO_PLACES[m[1]] ? `${m[2]}.${YAHOO_PLACES[m[1]]}` : m[2];
   return /\.[A-Z]{1,3}$/.test(t) ? t : t + '.PA';
 }
+/** Places de cotation proposées dans la fiche (suffixe Yahoo, libellé) : marchés éligibles au PEA */
+const PLACES = [['PA', 'Paris'], ['AS', 'Amsterdam'], ['BR', 'Bruxelles'], ['LS', 'Lisbonne'], ['DE', 'Francfort (Xetra)'], ['MI', 'Milan'],
+  ['MC', 'Madrid'], ['IR', 'Dublin'], ['VI', 'Vienne'], ['HE', 'Helsinki'], ['ST', 'Stockholm'], ['CO', 'Copenhague'], ['OL', 'Oslo']];
+/** Place affichée dans la fiche d'après le code Yahoo : vide = Paris, ticker + suffixe connu = cette place, sinon « autre » */
+function yahooPlace(ticker, yahoo) {
+  const y = String(yahoo || '').trim().toUpperCase();
+  if (!y) return 'PA';
+  const m = /^(.+)\.([A-Z]{1,3})$/.exec(y);
+  return m && m[1] === normTicker(ticker) && PLACES.some(([k]) => k === m[2]) ? m[2] : 'autre';
+}
 /** Heure ISO (UTC) → 'AAAA-MM-JJTHH:MM' à l'heure locale */
 const isoToLocal = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
 /** Réponse du Worker → cours par ticker de l'appli (même forme que quotesFromRows). Cours hors euros = inutilisable */
@@ -5151,6 +5173,9 @@ function runTests() {
                  document.querySelectorAll('#setQuoteSrc option').length === 3 ? true : 'menu source');
     } finally { data.settings = keep; }
   });
+  test('Place de cotation : vide = Paris, ticker + suffixe connu = place, autre code = « autre »', () => all(
+    yahooPlace('CW8', '') === 'PA' ? true : 'vide', yahooPlace('ASML', 'ASML.AS') === 'AS' ? true : 'AS', yahooPlace('X', 'AAPL') === 'autre' ? true : 'autre',
+    yahooPlace('X', 'Y.DE') === 'autre' ? true : 'autre ticker'));
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
     return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
