@@ -935,6 +935,35 @@
     .simrow .nm { grid-column:1 / -1; } .simrow .nm .sub { margin-left:auto; }
     .simrow .c { text-align:left; } .simrow .c .sub { display:block; } .simrow .go { display:none; }
   }
+
+  /* ---------- Bandeau résumé repliable (téléphone ≤ 720 px) : remplace les 4 cartes KPI ---------- */
+  .kstrip { display:none; }
+  @media (max-width:720px) {
+    .kpis { display:none; }
+    .kstrip { display:block; background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:12px 14px; margin:0 0 12px; box-shadow:var(--shadow); }
+    .kstrip .r1 { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .kstrip .tot { font-size:22px; font-weight:700; }
+    .kstrip .kst { display:block; font-size:12px; line-height:1.2; }
+    .kstrip .ksmore { color:var(--accent); font-weight:600; font-size:13px; background:none; border:0; padding:12px 0 12px 12px; margin:-12px 0; cursor:pointer; font-family:inherit; }
+    .kstrip .r2 { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:15px; }
+    .kstrip .r2 b { font-weight:650; } .kstrip .r2 small { font-size:12px; }
+    .kstrip .ksl { font-size:13px; color:var(--muted); }
+    .kstrip .r3 { display:flex; gap:16px; flex-wrap:wrap; margin-top:6px; font-size:13px; color:var(--muted); }
+    .kstrip .r3 > span { display:flex; align-items:center; gap:6px; }
+    .kstrip .r3 b, .kstrip .ksdet b { color:var(--text); font-weight:600; }
+    .kstrip b.pos, .kstrip small.pos { color:var(--pos); } .kstrip b.neg, .kstrip small.neg { color:var(--neg); }
+    .kstrip .kic { width:22px; height:22px; border-radius:7px; }
+    .kstrip .kic svg { width:13px; height:13px; display:block; }
+    .kstrip .kic.up { background:var(--t1); color:var(--t1i); }
+    .kstrip .kic.down { background:color-mix(in srgb, var(--neg) 15%, transparent); color:var(--neg); }
+    .kstrip .kic.flat { background:var(--hover); color:var(--muted); }
+    .kstrip .kic.warn { background:var(--t2); color:var(--t2i); }
+    .kstrip .ksdet { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); font-size:12px; color:var(--muted); }
+    .kstrip .ksdet[hidden] { display:none; }
+    .kstrip .ksdet b { display:block; font-size:14px; }
+    .kstrip .ksdet .kbar { margin-top:5px; }
+    .kstrip .ksdet .linkbtn { grid-column:1 / -1; justify-self:start; font-size:13px; }
+  }
 </style>
 </head>
 <body>
@@ -958,6 +987,16 @@
   <div id="banner"></div>
 
   <!-- ================= KPI ================= -->
+  <section class="kstrip" aria-label="Résumé du portefeuille">
+    <div class="r1"><div><span class="ksl kst">Valeur totale</span><span class="tot num" id="ksTotal">—</span></div><button type="button" class="ksmore" id="ksMore" aria-expanded="false" aria-controls="ksDet">Détails <span aria-hidden="true">▾</span></button></div>
+    <div class="r2"><span class="kic" id="ksKicPv"></span><span class="ksl">Plus-value</span><b class="num" id="ksPv">—</b><small class="num" id="ksPvPct"></small></div>
+    <div class="r3"><span><span class="kic" id="ksKicDay"></span>Aujourd'hui <b class="num" id="ksDay">—</b></span><span><span class="kic" id="ksKicCash"></span>Espèces <b class="num" id="ksCash">—</b></span></div>
+    <div class="ksdet" id="ksDet" hidden>
+      <div>Titres<b class="num" id="ksTitres">—</b></div><div>Plus-value réalisée<b class="num" id="ksReal">—</b></div>
+      <div>Aujourd'hui<b class="num" id="ksDayPct">—</b></div><div><span id="ksCap">—</span><div class="kbar"><i id="ksCapBar"></i></div></div>
+      <button type="button" class="linkbtn" id="ksCashLink" aria-haspopup="dialog">Espèces et plafond ›</button>
+    </div>
+  </section>
   <section class="kpis" aria-label="Indicateurs clés">
     <div class="kpi k1"><div class="lbl"><span class="kic">◆</span>Valeur totale</div><div class="val num" id="kpiValue">—</div><div class="sub" id="kpiValueSub">—</div></div>
     <div class="kpi k2"><div class="lbl"><span class="kic">↗</span>Plus-value latente</div><div class="val num" id="kpiPv">—</div><div class="sub" id="kpiPvSub">—</div></div>
@@ -1725,7 +1764,32 @@ function renderKpis() {
   setKic('k3', t.dayPct > 0.05 ? ['sun', 'up', 'Journée en hausse'] : t.dayPct < -0.05 ? ['rain', 'down', 'Journée en baisse'] : ['cloud', 'flat', 'Journée stable']);
   setKic('k4', t.cash < -0.005 ? ['alert', 'down', 'Espèces négatives'] : cap > 90 ? ['coins', 'warn', 'Plafond presque atteint'] : t.cash > 0.005 ? ['coins', 'up', 'Espèces disponibles'] : ['coins', 'flat', 'Aucune espèce']);
   document.getElementById('kpiCashCard').title = `Ouvrir les espèces · plafond : ${fmtEur(t.deposited, 0)} versés sur ${fmtEur(t.ceiling, 0)}`;
+  renderKstrip(t, cap);
 }
+// Bandeau résumé (téléphone) : mêmes chiffres que les 4 cartes, pictos recopiés des cartes
+function renderKstrip(t, cap) {
+  const set = (id, html, cls = '') => { const el = document.getElementById(id); el.innerHTML = html; el.className = 'num' + (cls ? ' ' + cls : ''); };
+  const kic = (k, id) => { const s = document.querySelector(`.${k} .kic`), d = document.getElementById(id); d.innerHTML = s.innerHTML; d.className = s.className; d.title = s.title; };
+  set('ksTotal', fmtEur(t.total), 'tot');
+  set('ksPv', fmtSEur(t.pv), clsOf(t.pv)); set('ksPvPct', `(${fmtSPct(t.pvPct)})`, clsOf(t.pvPct));
+  set('ksDay', fmtSEur(t.dayEur), clsOf(t.dayEur)); set('ksDayPct', fmtSPct(t.dayPct), clsOf(t.dayPct));
+  set('ksCash', fmtEur(t.cash, 0), t.cash < -0.005 ? 'neg' : '');
+  set('ksTitres', fmtEur(t.value, 0)); set('ksReal', fmtSEur(t.realized, 0), clsOf(t.realized));
+  document.getElementById('ksCap').textContent = `Plafond ${nf(cap, 0)} % utilisé`;
+  const bar = document.getElementById('ksCapBar');
+  bar.style.width = Math.min(100, Math.max(0, cap)) + '%'; bar.className = cap > 100 ? 'over' : cap > 90 ? 'near' : '';
+  kic('k2', 'ksKicPv'); kic('k3', 'ksKicDay'); kic('k4', 'ksKicCash');
+}
+// Bandeau ouvert / fermé, mémorisé sur l'appareil (ui.kstripOpen)
+function applyKstrip() {
+  const open = !!ui.kstripOpen, b = document.getElementById('ksMore');
+  document.getElementById('ksDet').hidden = !open;
+  b.setAttribute('aria-expanded', open);
+  b.lastElementChild.textContent = open ? '▴' : '▾';
+}
+document.getElementById('ksMore').addEventListener('click', () => { ui.kstripOpen = !ui.kstripOpen; saveUi(); applyKstrip(); });
+document.getElementById('ksCashLink').addEventListener('click', () => openCash());
+applyKstrip();
 function renderHeaderInfo() {
   const lp = document.getElementById('lastPrice'), lf = data.settings.lastFetch;
   lp.classList.toggle('err', !!sheet.error && !sheet.busy);
