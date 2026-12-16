@@ -1908,9 +1908,34 @@ function isinLookup(d, isin) {
   const cat = sampleData().instruments.find(i => i.isin === k);
   return cat ? { fiche: { ticker: cat.ticker, name: cat.name, isin: k, type: cat.type, sector: cat.sector, geo: cat.geo, tv: cat.tv || '' } } : null;
 }
+/** Réponse du Worker (/isin) → champs de la fiche (logique pure, testée). Place hors Paris → code Yahoo */
+function ficheFromWorker(w) {
+  if (!w || !w.ticker) return null;
+  const f = { ticker: String(w.ticker).toUpperCase(), name: w.nom || '', isin: w.isin || '', type: w.type === 'ETF' ? 'ETF' : 'Action' };
+  if (w.place && w.place !== 'PA') f.yahoo = `${f.ticker}.${w.place}`;
+  return f;
+}
+let isinAsked = '';
+/** ISIN inconnu du portefeuille et du catalogue : demandé au Worker (OpenFIGI), fiche remplie si l'ISIN n'a pas changé entre-temps */
+async function isinRemote(isin) {
+  if (TEST_MODE || isinAsked === isin) return;
+  isinAsked = isin;
+  toast('Recherche de l\'ISIN…');
+  let w = null, err = '';
+  try { const r = await fetch(`${workerUrl()}/isin?c=${encodeURIComponent(isin)}`, { cache: 'no-store' }); w = await r.json(); if (!r.ok) err = (w && w.erreur) || 'HTTP ' + r.status; }
+  catch (e) { err = 'injoignable'; }
+  if (!isNewTicker() || String(opForm.fiche.isin || '').trim().toUpperCase() !== isin) return;   // formulaire changé entre-temps
+  const fiche = !err && ficheFromWorker(w);
+  if (!fiche) { isinAsked = ''; return toast(err === 'ISIN inconnu' ? 'ISIN introuvable : remplissez la fiche à la main.' : 'Recherche de l\'ISIN impossible pour le moment : remplissez la fiche à la main.'); }
+  if (data.instruments.some(i => i.ticker === fiche.ticker)) return toast(`Le ticker <b>${esc(fiche.ticker)}</b> existe déjà dans le portefeuille.`);
+  const f = opForm.fiche;
+  for (const [k, val] of Object.entries(fiche)) if (!String(f[k] ?? '').trim() || k === 'isin' || k === 'type') f[k] = val;   // type : « ETF » par défaut dans un formulaire vierge
+  if (!String(opForm.v.price || '').trim() && w.prix > 0 && w.devise === 'EUR') opForm.v.price = numStr(w.prix);
+  renderOpForm(); toast(`Fiche préremplie : <b>${esc(fiche.name || fiche.ticker)}</b> (à vérifier).`);
+}
 function onIsinTyped(v) {
   const r = isinLookup(data, v);
-  if (!r) return false;
+  if (!r) { const k = String(v || '').trim().toUpperCase(); if (ISIN_RE.test(k)) isinRemote(k); return false; }
   if (r.held) {
     opForm.v.ticker = r.held; opForm.ficheOpen = false; opForm.ficheErrors = {};
     Object.keys(opForm.errors).filter(k => k.startsWith('f.') || k === 'ticker').forEach(k => delete opForm.errors[k]);
@@ -5190,6 +5215,11 @@ function runTests() {
     const b = 'https://w.dev', g = mkWorkerUrl(gnews('"Air Liquide" when:14d'), b);
     return all(mkWorkerUrl(MK_MARKET_FEEDS[0].url, b) === b + '/rss?flux=echos' ? true : 'echos',
                g === b + '/rss?q=' + encodeURIComponent('"Air Liquide" when:14d') ? true : g, mkWorkerUrl('https://ex.fr/rss', b) === '' ? true : 'autre accepté');
+  });
+  test('ISIN par le Worker : fiche remplie, place hors Paris → code Yahoo, réponse vide refusée', () => {
+    const a = ficheFromWorker({ isin: 'FR0000121014', ticker: 'mc', nom: 'LVMH', type: 'Action', place: 'PA' }), b = ficheFromWorker({ ticker: 'ASML', nom: 'ASML', type: 'Action', place: 'AS' });
+    return all(a.ticker === 'MC' && a.name === 'LVMH' && a.isin === 'FR0000121014' && !('yahoo' in a) ? true : JSON.stringify(a),
+               b.yahoo === 'ASML.AS' ? true : 'yahoo ' + b.yahoo, ficheFromWorker({ erreur: 'x' }) === null ? true : 'vide accepté');
   });
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
