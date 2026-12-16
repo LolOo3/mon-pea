@@ -548,6 +548,10 @@
   /* ================= Fenêtre d'une ligne ================= */
   .modal { position:fixed; inset:0; background:var(--overlay); z-index:20; display:flex; align-items:flex-start; justify-content:center; padding:4vh 16px; }
   .modal[hidden] { display:none; }
+  #syncModal { align-items:center; padding:16px; }
+  #syncModal .mbox { width:min(460px, 100%); height:auto; max-height:none; border:1px solid var(--border); }
+  #syncModal .mbody p { margin:0 0 10px; }
+  #syncModal .row-btns { margin-top:14px; }
   .mbox { background:var(--bg); border:1px solid var(--border); width:min(920px, 100%); max-height:92vh;
           display:flex; flex-direction:column; box-shadow:0 12px 40px rgba(0,0,0,.25); overflow:hidden; }
   .mhead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:14px 18px; }
@@ -975,6 +979,16 @@
   <div class="mbox">
     <div class="mhead"><div><h2 id="cashTitle">Espèces et plafond</h2><div class="sub">Versements et corrections du solde</div></div><button class="btn cancel" id="cashClose" aria-label="Fermer la fenêtre">✕</button></div>
     <div class="mbody"><div id="cashOpHost"></div><div id="view-cash"></div></div>
+  </div>
+</div>
+
+<!-- ================= Fenêtre Synchro : quelle version garder ? (B4) ================= -->
+<div class="modal" id="syncModal" role="dialog" aria-modal="true" aria-labelledby="syncMTitle" hidden>
+  <div class="mbox">
+    <div class="mhead"><h2 id="syncMTitle">Quelle version garder ?</h2></div>
+    <div class="mbody"><div id="syncMText"></div>
+      <div class="row-btns"><button class="btn primary" data-pick="local">Garder cet appareil</button><button class="btn" data-pick="remote">Garder l'autre appareil</button><button class="linkbtn" data-pick="later">Plus tard</button></div>
+    </div>
   </div>
 </div>
 
@@ -1653,6 +1667,7 @@ function update(mutator) {
   mutator(data);
   saveData();
   refreshAll();
+  try { syncTouch(); } catch (e) {}   // synchro auto (B4), bloc défini plus bas
 }
 
 /* =====================================================================
@@ -5234,6 +5249,11 @@ function runTests() {
     return all(syncShrink(full, empty).includes('VIDE') ? true : 'vide non signalé', syncShrink(full, less).includes('moins') ? true : 'moins non signalé',
                syncShrink(empty, full) === '' ? true : 'appareil vide signalé', syncShrink(full, full) === '' ? true : 'identique signalé');
   });
+  test('Synchro auto : rafraîchir les cours ne compte pas comme une modification, une opération si', () => {
+    const d = sampleData(), q = { ...d, instruments: applyQuotes(d.instruments, { CW8: { price: 999, dayPct: 3 } }, '2026-12-16T16:00', 'worker').instruments };
+    const op = { ...d, journal: d.journal.slice(1) };
+    return all(syncFp(d) === syncFp(q) ? true : 'cours = modif', syncFp(d) !== syncFp(op) ? true : 'opération ignorée', document.getElementById('syncModal') ? true : 'fenêtre absente');
+  });
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
     return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
@@ -5307,23 +5327,106 @@ async function syncFetch(path, opts = {}) {
   finally { clearTimeout(to); }
 }
 const syncErr = (r, d) => r.status === 0 ? r.j.erreur + ' : vérifie ta connexion.' : (r.j && r.j.erreur) || d || 'Erreur ' + r.status;
-async function syncRun(fn) {
-  if (syncUi.busy) return;
+/** Lance une action de synchro. auto = en arrière-plan : message seulement par toast (une fois par série d'erreurs) */
+let syncAuto = { at: 0, warned: false, timer: 0 };
+async function syncRun(fn, auto = false) {
+  if (syncUi.busy) return false;
+  const prev = syncUi;
   syncUi = { busy: true, msg: '', err: false }; renderSync();
-  try { const m = await fn(); syncUi = { busy: false, msg: m || '', err: false }; }
-  catch (e) { syncUi = { busy: false, msg: e.message, err: true }; }
+  try {
+    const m = await fn();
+    syncUi = { busy: false, msg: m || (auto && !prev.err ? prev.msg : ''), err: false };
+    if (auto) { syncAuto.warned = false; if (m) toast(esc(m)); }
+  } catch (e) {
+    syncUi = { busy: false, msg: e.message, err: true };
+    if (auto && !syncAuto.warned) { syncAuto.warned = true; toast('Synchro : ' + esc(e.message)); }
+  }
   renderSync();
+  return true;
 }
-/** Remplace les données de cet appareil par la copie en ligne, après confirmation */
-async function syncApply(rep) {
-  const d = migrate(await syncUnpack(b64u8(sync.dek), rep.donnees));
-  sync.version = rep.version; sync.maj = rep.maj; syncSave();
-  const w = syncShrink(data, d);
-  if (!confirm(`Remplacer les données de cet appareil par la copie en ligne (mise à jour ${syncWhen(rep.maj)}) ?\n\n`
-    + `Copie en ligne : ${d.journal.length} opération(s), ${d.instruments.length} titre(s).\nCet appareil : ${data.journal.length} opération(s), ${data.instruments.length} titre(s).`
-    + (w ? `\n\n⚠ ATTENTION : ${w}\nSi tes bonnes données sont sur cet appareil, clique « Annuler » puis « Envoyer ».` : ''))) return 'Copie en ligne non appliquée : les données de cet appareil sont gardées.';
+/* ---- Synchro automatique (B4) ----
+   · Empreinte des données sans les cours (cours rafraîchis sur chaque appareil = pas une modification).
+   · Modifiée depuis la dernière synchro → envoi ~4 s après la dernière modification (update → syncTouch).
+   · À l'ouverture et au retour sur l'appli (> 60 s) : récupération. Copie en ligne plus récente : appliquée sans question
+     si cet appareil n'a rien de nouveau et qu'elle n'est pas plus petite (B3), sinon fenêtre « Quelle version garder ? ». */
+const SYNC_403 = 'Mot de passe changé ou espace remplacé : déconnecte-toi puis reconnecte-toi.';
+function syncFp(d) {
+  const str = JSON.stringify({ ...d, instruments: (d.instruments || []).map(({ price, dayPct, priceDate, priceSrc, ...r }) => r) });
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619) >>> 0;
+  return h.toString(36) + '.' + str.length;
+}
+const syncDirty = () => !sync.fp || syncFp(data) !== sync.fp;
+const syncCount = d => d.journal.length + d.instruments.length + (d.savings || []).length;
+function syncSchedule(ms = 4000) {
+  clearTimeout(syncAuto.timer);
+  syncAuto.timer = setTimeout(async () => { if (syncOn() && !(await syncRun(syncPush, true))) syncSchedule(); }, ms);
+}
+/** Appelé après chaque modification (update) */
+function syncTouch() { if (!TEST_MODE && syncOn() && syncDirty()) syncSchedule(); }
+/** Adopte la copie en ligne */
+function syncAdopt(rep, d) {
   replaceData(d);
-  return 'Données récupérées ✓';
+  sync.version = rep.version; sync.maj = rep.maj; sync.vu = new Date().toISOString(); sync.fp = syncFp(data); syncSave();
+}
+async function syncPush(say = false, n = 0) {
+  if (!syncDirty()) return say ? 'Tout est à jour ✓' : '';
+  const fp = syncFp(data);
+  const r = await syncFetch(sync.id, { method: 'PUT', body: { donnees: await syncPack(b64u8(sync.dek), data), base: sync.version } });
+  if (r.status === 409) {
+    if (r.j.version <= sync.version || n > 1) { syncSchedule(30000); return ''; }   // lecture en retard côté Cloudflare : on réessaie plus tard
+    return syncPull(n + 1);
+  }
+  if (r.status === 403) throw new Error(SYNC_403);
+  if (r.status !== 200) throw new Error(syncErr(r));
+  sync.version = r.j.version; sync.maj = r.j.maj; sync.vu = new Date().toISOString(); sync.fp = fp; syncSave();
+  if (syncDirty()) syncSchedule();   // modifié pendant l'envoi
+  return say ? 'Données de cet appareil envoyées ✓' : '';
+}
+async function syncPull(n = 0) {
+  syncAuto.at = Date.now();
+  const r = await syncFetch(sync.id);
+  if (r.status === 403) throw new Error(SYNC_403);
+  if (r.status !== 200) throw new Error(syncErr(r));
+  if (r.j.version <= sync.version) {   // rien de nouveau en ligne (ou lecture en retard)
+    sync.vu = new Date().toISOString(); syncSave();
+    return syncDirty() && n < 2 ? syncPush(false, n + 1) : '';
+  }
+  const d = migrate(await syncUnpack(b64u8(sync.dek), r.j.donnees));
+  if (syncFp(d) === syncFp(data)) {   // même contenu (aux cours près) : on garde les cours de cet appareil
+    sync.version = r.j.version; sync.maj = r.j.maj; sync.vu = new Date().toISOString(); sync.fp = syncFp(data); syncSave(); return '';
+  }
+  if (!syncDirty() && !syncShrink(data, d)) { syncAdopt(r.j, d); return 'Données mises à jour depuis ton autre appareil ✓'; }
+  return syncConflict(r.j, d, syncDirty() ? 'both' : 'shrink');
+}
+const syncNow = async () => (await syncPull()) || 'Tout est à jour ✓';
+/** Fenêtre « Quelle version garder ? » → 'local' | 'remote' | 'later' */
+function syncAsk(rep, d, why) {
+  const m = document.getElementById('syncModal'), w = syncShrink(data, d);
+  const nb = x => `${x.journal.length} opération(s), ${x.instruments.length} titre(s)`;
+  document.getElementById('syncMTitle').textContent = why === 'connect' ? 'Cet appareil a déjà des données'
+    : why === 'both' ? 'Modifié sur tes deux appareils' : 'La copie en ligne a moins de données';
+  document.getElementById('syncMText').innerHTML = `<p class="sub">${why === 'both' ? 'Des changements ont été faits ici et sur ton autre appareil. Une seule version peut être gardée : l\'autre sera remplacée.' : 'Une seule version peut être gardée : l\'autre sera remplacée.'}</p>
+    <p><b>Cet appareil</b> : ${nb(data)}</p><p><b>Autre appareil</b> (copie en ligne, ${syncWhen(rep.maj)}) : ${nb(d)}</p>
+    ${w ? `<p class="bad">⚠ ${esc(w.charAt(0).toUpperCase() + w.slice(1))}</p>` : ''}`;
+  m.hidden = false; document.body.classList.add('noscroll');
+  return new Promise(res => {
+    const done = v => {
+      m.hidden = true; m.onclick = null; document.removeEventListener('keydown', key, true);
+      if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('noscroll');
+      res(v);
+    };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done('later'); } };
+    m.onclick = e => { const b = e.target.closest('[data-pick]'); if (b) done(b.dataset.pick); };
+    document.addEventListener('keydown', key, true);
+    m.querySelector('[data-pick="local"]').focus();
+  });
+}
+async function syncConflict(rep, d, why) {
+  const v = await syncAsk(rep, d, why);
+  if (v === 'remote') { syncAdopt(rep, d); return 'Données de l\'autre appareil récupérées ✓'; }
+  if (v === 'local') { sync.version = rep.version; sync.fp = ''; syncSave(); return syncPush(true, 2); }
+  return 'En attente : clique « Synchroniser maintenant » pour choisir la version à garder.';
 }
 /** Garde-fou (B3) : la copie reçue a-t-elle moins de contenu que cet appareil ? → message, sinon '' */
 function syncShrink(local, remote) {
@@ -5350,7 +5453,7 @@ async function syncCreate() {
   const body = { sel: u8b64(sel), verif: await sha256hex(jeton), cle: await aesEnc(kek, dek), donnees: await syncPack(dek, data) };
   const r = await syncFetch(id, { method: 'POST', body, auth: false });
   if (r.status !== 201) throw new Error(syncErr(r));
-  sync = { nom, id, souvenir, jeton, dek: u8b64(dek), version: r.j.version, maj: r.j.maj }; syncSave();
+  sync = { nom, id, souvenir, jeton, dek: u8b64(dek), version: r.j.version, maj: r.j.maj, vu: r.j.maj, fp: syncFp(data) }; syncSave();
   document.getElementById('syncPass').value = '';
   return `Espace « ${nom} » créé, données envoyées ✓ Sur ton autre appareil : même nom, même mot de passe, puis « Me connecter ».`;
 }
@@ -5368,29 +5471,18 @@ async function syncConnect() {
   try { dek = await aesDec(kek, r.j.cle); } catch (e) { sync = { nom, souvenir }; throw new Error('Mot de passe incorrect.'); }
   sync.dek = u8b64(dek); syncSave();
   document.getElementById('syncPass').value = '';
-  return syncApply(r.j);
-}
-async function syncSend() {
-  const r = await syncFetch(sync.id, { method: 'PUT', body: { donnees: await syncPack(b64u8(sync.dek), data), base: sync.version } });
-  if (r.status === 409) throw new Error(`La copie en ligne a été modifiée depuis un autre appareil (${syncWhen(r.j.maj)}) : clique d'abord « Récupérer ».`);
-  if (r.status === 403) throw new Error('Mot de passe changé ou espace remplacé : déconnecte-toi puis reconnecte-toi.');
-  if (r.status !== 200) throw new Error(syncErr(r));
-  sync.version = r.j.version; sync.maj = r.j.maj; syncSave();
-  return 'Données envoyées ✓';
-}
-async function syncGet() {
-  const r = await syncFetch(sync.id);
-  if (r.status === 403) throw new Error('Mot de passe changé ou espace remplacé : déconnecte-toi puis reconnecte-toi.');
-  if (r.status !== 200) throw new Error(syncErr(r));
-  return syncApply(r.j);
+  const d = migrate(await syncUnpack(dek, r.j.donnees));
+  if (!syncCount(data) || syncFp(d) === syncFp(data)) { syncAdopt(r.j, d); return 'Connecté, données récupérées ✓'; }
+  return syncConflict(r.j, d, 'connect');
 }
 function renderSync() {
   const el = document.getElementById('syncBox');
   if (!el) return;
-  const st = syncUi.busy ? 'Un instant… (chiffrement)' : syncUi.msg ? `<span class="${syncUi.err ? 'bad' : 'ok'}">${syncUi.err ? '✗ ' : ''}${esc(syncUi.msg)}</span>` : '';
+  const st = syncUi.busy ? (syncOn() ? 'Synchronisation…' : 'Un instant… (chiffrement)') : syncUi.msg ? `<span class="${syncUi.err ? 'bad' : 'ok'}">${syncUi.err ? '✗ ' : ''}${esc(syncUi.msg)}</span>` : '';
   const html = syncOn() ? `
-      <div class="sheetstatus"><span class="ok">✓ Connecté à l'espace <b>${esc(sync.nom)}</b></span><br>Copie en ligne : ${syncWhen(sync.maj)}${sync.souvenir ? '' : ' · mot de passe non retenu sur cet appareil'}</div>
-      <div class="row-btns" style="margin-top:10px"><button class="btn primary" data-sync="send">⬆ Envoyer</button><button class="btn" data-sync="get">⬇ Récupérer</button><button class="linkbtn" data-sync="out">Se déconnecter</button></div>
+      <div class="sheetstatus"><span class="ok">✓ Connecté à l'espace <b>${esc(sync.nom)}</b></span><br>Dernière synchro : ${syncWhen(sync.vu || sync.maj)} · automatique${sync.souvenir ? '' : ' · mot de passe non retenu sur cet appareil'}</div>
+      <div class="row-btns" style="margin-top:10px"><button class="btn primary" data-sync="now">⇅ Synchroniser maintenant</button><button class="btn" data-sync="out">Se déconnecter</button></div>
+      <p class="sub" style="margin:8px 0 0;font-size:13px">Envoi automatique après chaque opération, récupération à l'ouverture.</p>
       <div class="sheetstatus">${st}</div>`
     : `<p class="sub" style="margin:0 0 10px;font-size:13px">Retrouve tes données sur ton PC et ton téléphone. Elles sont chiffrées avec ton mot de passe avant de partir : personne d'autre ne peut les lire.</p>
       <label class="field">Nom de ton espace<input type="text" id="syncNom" value="${esc(sync.nom || '')}" placeholder="ex. lolo-pea" autocomplete="username" spellcheck="false"><small class="hint">Le même sur tous tes appareils.</small></label>
@@ -5398,7 +5490,7 @@ function renderSync() {
       <label class="syncchk"><input type="checkbox" id="syncSouvenir"${sync.souvenir === false ? '' : ' checked'}> Se souvenir sur cet appareil</label>
       <div class="row-btns"><button class="btn primary" data-sync="create">Créer mon espace</button><button class="btn" data-sync="connect">Me connecter</button></div>
       <div class="sheetstatus">${st}</div>`;
-  const key = (syncOn() ? 'on' : 'off') + '|' + st + '|' + (sync.maj || '');
+  const key = (syncOn() ? 'on' : 'off') + '|' + st + '|' + (sync.vu || sync.maj || '');
   if (el._k === key) return;
   if (el._k && el._k.startsWith('off') && !syncOn()) { el.querySelector('.sheetstatus:last-child').innerHTML = st; el._k = key; el.querySelectorAll('[data-sync]').forEach(b => b.disabled = syncUi.busy); return; }   // garde la saisie
   el.innerHTML = html; el._k = key;
@@ -5409,14 +5501,20 @@ document.getElementById('syncBox').addEventListener('click', e => {
   if (!a) return;
   if (a === 'create') syncRun(syncCreate);
   else if (a === 'connect') syncRun(syncConnect);
-  else if (a === 'send') syncRun(syncSend);
-  else if (a === 'get') syncRun(syncGet);
+  else if (a === 'now') syncRun(syncNow);
   else if (a === 'out' && confirm('Se déconnecter de l\'espace sur cet appareil ?\n\nTes données restent sur cet appareil et en ligne.')) {
-    sync = { nom: sync.nom, souvenir: sync.souvenir }; syncSave(); syncUi = { busy: false, msg: 'Déconnecté.', err: false }; renderSync();
+    clearTimeout(syncAuto.timer); sync = { nom: sync.nom, souvenir: sync.souvenir }; syncSave(); syncUi = { busy: false, msg: 'Déconnecté.', err: false }; renderSync();
   }
 });
 document.getElementById('syncBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'syncPass') syncRun(syncConnect); });
 renderSync();
+// Retour sur l'appli : récupération (> 60 s depuis la dernière) ; départ ou retour du réseau : envoi de ce qui attend
+document.addEventListener('visibilitychange', () => {
+  if (TEST_MODE || !syncOn()) return;
+  if (document.visibilityState === 'hidden') { if (syncDirty()) { clearTimeout(syncAuto.timer); syncRun(syncPush, true); } }
+  else if (Date.now() - syncAuto.at > 60000) syncRun(syncPull, true);
+});
+window.addEventListener('online', () => { if (!TEST_MODE && syncOn() && syncDirty()) syncSchedule(1000); });
 
 /* =====================================================================
    Démarrage
@@ -5427,7 +5525,10 @@ data = TEST_MODE ? sampleData() : loadData();   // les tests d'affichage tournen
 if (storageOk && !TEST_MODE) { try { if (!localStorage.getItem(DATA_KEY)) localStorage.setItem(DATA_KEY, JSON.stringify(data)); } catch (e) {} }
 refreshAll();
 if (TEST_MODE) runTests();
-else if (autoQuotesOn()) fetchQuotes({ silent: true });
+else {
+  if (syncOn()) syncRun(syncPull, true);
+  if (autoQuotesOn()) fetchQuotes({ silent: true });
+}
 </script>
 </body>
 </html>
