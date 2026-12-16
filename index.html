@@ -1204,7 +1204,7 @@ function mkParseXml(xml, src) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   return [...doc.querySelectorAll('item')].map(it => {
     const g = s => it.querySelector(s)?.textContent?.trim() || '';
-    const s = mkSplit(g('title'), src || g('source'));
+    const s = mkSplit(g('title'), src || g('source') || it.getElementsByTagName('News:Source')[0]?.textContent?.trim() || '');   // News:Source : flux Bing Actualités
     return { title: s.title, src: s.src, link: g('link'), date: Date.parse(g('pubDate')) || 0 };
   });
 }
