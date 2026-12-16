@@ -985,15 +985,19 @@
   .acc .ch.ex .ic { background:var(--t2); color:var(--t2i); }
   .acc .safe { display:flex; gap:5px; align-items:center; justify-content:center; font-size:13px; color:var(--muted); margin:10px 0 0; }
   .acc .safe svg { width:15px; height:15px; }
-  .mini { width:210px; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:11px 13px; transform:rotate(-3deg); box-shadow:0 18px 32px -16px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 6px rgba(0,0,0,.06); position:relative; }
-  .mini .l { font-size:12px; color:var(--muted); }
-  .mini .t { font-size:20px; font-weight:700; line-height:1.2; }
-  .mini .rr { display:flex; gap:14px; justify-content:center; margin-top:6px; }
-  .mini .r { white-space:nowrap; display:flex; gap:5px; align-items:center; font-size:13px; color:var(--pos); font-weight:600; }
-  .mini .k { width:20px; height:20px; border-radius:6px; display:grid; place-items:center; background:var(--t1); color:var(--t1i); }
-  .mini .k svg { width:12px; height:12px; }
-  .mini .r.neg { color:var(--neg); } .mini .r.neg .k { background:color-mix(in srgb, var(--neg) 15%, transparent); color:var(--neg); }
-  .mini .tag { position:absolute; top:-10px; right:-4px; background:var(--t2); color:var(--act-t); font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:999px; }
+  /* Bandeau de cotations (maquette etiquette-accueil/C-v3 validée le 16 déc.) : vrais cours du jour via le Worker, caché sans cours */
+  .acc .hero { padding-bottom:14px; } .acc .chs { margin-top:0; }
+  .tape { width:min(620px, 100vw); display:flex; flex-direction:column; gap:8px; }
+  .tape[hidden], .tape .lane[hidden] { display:none; }
+  .tape .lane { overflow:hidden; -webkit-mask-image:linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask-image:linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
+  .tape .track { display:flex; width:max-content; animation:tape 38s linear infinite; }
+  .tape .lane.r2 .track { animation-duration:52s; animation-direction:reverse; }
+  .tape:hover .track { animation-play-state:paused; }
+  .tape .grp { display:flex; gap:8px; padding-right:8px; }
+  .tape .it { display:inline-flex; gap:6px; align-items:baseline; font-size:13px; padding:6px 11px; border-radius:999px; background:var(--panel); border:1px solid var(--border); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .tape .n { color:var(--muted); } .tape .v { font-weight:600; } .tape .v.pos { color:var(--pos); } .tape .v.neg { color:var(--neg); }
+  @keyframes tape { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .tape .track { animation:none; } }
   .exb { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap; background:color-mix(in srgb, var(--warn) 10%, var(--panel)); border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:14px; padding:10px 14px; margin:0 0 12px; font-size:13px; }
   .exb[hidden] { display:none; }
   .exb b { color:var(--act-t); }
@@ -2589,11 +2593,46 @@ function closedHtml() {
   </details>`;
 }
 
-/** Écran d'accueil (aucune opération) : maquette accueil/final-v3. Petite carte « aperçu » : un état en hausse, un en baisse */
+/** Bandeau de cotations de l'accueil : 2 lignes (indices, grandes valeurs) défilant en sens opposé.
+ *  Vrais cours du jour via le Worker (/cours), gardés 15 min ; une ligne de moins de 3 cours n'est pas affichée, et sans cours le bandeau reste caché. */
+const TAPE = [
+  [['^FCHI', 'CAC 40'], ['^SBF120', 'SBF 120'], ['^STOXX50E', 'Euro Stoxx 50'], ['^GDAXI', 'DAX'], ['^GSPC', 'S&P 500'], ['^IXIC', 'Nasdaq'], ['CW8.PA', 'MSCI World (CW8)']],
+  [['AI.PA', 'Air Liquide'], ['MC.PA', 'LVMH'], ['TTE.PA', 'TotalEnergies'], ['SU.PA', 'Schneider'], ['RMS.PA', 'Hermès'], ['OR.PA', 'L\'Oréal'], ['AIR.PA', 'Airbus']]
+];
+let tapeCache = { at: 0, cours: null, busy: false };
+function tapeHtml(cours) {
+  return TAPE.map((lane, i) => {
+    const ok = lane.filter(([s]) => Number.isFinite(cours?.[s]?.variation));
+    if (ok.length < 3) return '';
+    const items = ok.map(([s, n]) => `<span class="it"><span class="n">${esc(n)}</span><span class="v ${clsOf(cours[s].variation)}">${fmtSPct(cours[s].variation)}</span></span>`).join('');
+    return `<div class="lane${i ? ' r2' : ''}"><div class="track"><div class="grp">${items}</div><div class="grp">${items}</div></div></div>`;
+  }).join('');
+}
+function showTape() {
+  const el = document.getElementById('accTape');
+  if (!el || !tapeCache.cours) return;
+  const h = tapeHtml(tapeCache.cours);
+  el.innerHTML = h; el.hidden = !h;
+}
+async function fillTape() {
+  if (!document.getElementById('accTape') || TEST_MODE) return;
+  if (tapeCache.cours && Date.now() - tapeCache.at < 15 * 60000) return showTape();
+  if (tapeCache.busy) return;
+  tapeCache.busy = true;
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const syms = TAPE.flat().map(([s]) => s).join(',');
+    const res = await fetch(`${workerUrl()}/cours?s=${encodeURIComponent(syms)}`, { cache: 'no-store', signal: ctrl.signal });
+    if (res.ok) { const j = await res.json(); if (j && j.cours) tapeCache = { at: Date.now(), cours: j.cours, busy: false }; }
+  } catch (e) { /* pas de cours : le bandeau reste caché */ }
+  finally { clearTimeout(timer); tapeCache.busy = false; }
+  showTape();
+}
+
+/** Écran d'accueil (aucune opération) : maquettes accueil/final-v3 puis etiquette-accueil/C-v3 (bandeau de cotations) */
 function welcomeHtml() {
   return `<div class="acc"><div class="hero">
-      <div class="mini" aria-hidden="true"><span class="tag">aperçu</span><div class="l">Valeur totale</div><div class="t">24 860 €</div>
-        <div class="rr"><span class="r"><span class="k">${kicSvg('up')}</span>+2 140 €</span><span class="r neg"><span class="k">${kicSvg('rain')}</span>−38,50 €</span></div></div>
+      <div class="tape" id="accTape" aria-hidden="true" hidden></div>
       <h2>Bienvenue</h2></div>
     <div class="chs"><button type="button" class="ch main" data-start="1"><span class="ic">${wizSvg('go')}</span>Commencer</button><button type="button" class="ch ex" data-sample="1"><span class="ic">${wizSvg('eye')}</span>Voir un exemple</button></div>
     <p class="safe">${wizSvg('lock', 15)}Vos données restent sur cet appareil.</p></div>`;
@@ -2606,6 +2645,7 @@ function renderOverview() {
   if (!P.positions.length) {
     const fresh = !data.journal.length;
     el.innerHTML = fresh ? welcomeHtml() : `${chart}<div class="panel empty welcome"><p>Aucune position ouverte pour l'instant.</p><button class="btn primary" data-newbuy="1">＋ Saisir un achat</button></div>${closedHtml()}`;
+    if (fresh) fillTape();
     renderEvo();
     return;
   }
@@ -5774,6 +5814,14 @@ function runTests() {
     return all(a.rows.length === 2 ? true : 'lignes : ' + a.rows.length, expect('PRU', a.rows[1].pru, 1451.9), a.rows[0].isin === 'FR0000120073' ? true : 'isin',
                b.error ? true : 'en-tête anglais accepté', c.rows.length === 1 && c.rows[0].pru === null ? true : 'tabulation / PRU absent',
                d.rows.length === 1 && d.rows[0].ticker === 'SU' && d.rows[0].name === 'SCHNEIDER ELECTRIC' && d.rows[0].pru === 220.1 ? true : 'format portefeuille en ligne : ' + JSON.stringify(d.rows));
+  });
+  test('Accueil : bandeau de cotations (vrais cours, ligne de moins de 3 cours masquée)', () => {
+    const c = { '^FCHI': { variation: 0.42 }, '^GSPC': { variation: -0.18 }, 'CW8.PA': { variation: 0 }, 'AI.PA': { variation: 0.9 }, 'MC.PA': { erreur: 'Introuvable' } };
+    const h = tapeHtml(c), lanes = (h.match(/class="lane/g) || []).length;
+    return all(welcomeHtml().includes('id="accTape"') && welcomeHtml().includes('hidden') ? true : 'bandeau absent ou visible sans cours',
+               lanes === 1 ? true : `${lanes} ligne(s) au lieu de 1`, h.includes('+0,42 %') && h.includes('class="v pos"') ? true : 'hausse',
+               h.includes('−0,18 %') && h.includes('class="v neg"') ? true : 'baisse', !h.includes('Air Liquide') ? true : 'ligne incomplète affichée',
+               tapeHtml({}) === '' ? true : 'vide', TAPE.flat().length <= 40 ? true : 'trop de symboles');
   });
   test('Mode exemple : jamais envoyé par la synchro, accueil et bandeau présents', () => {
     const was = data.settings.sample; data.settings.sample = true;
