@@ -1168,7 +1168,7 @@ tabsEl.addEventListener('keydown', e => {
    Onglet Info marché — sources gratuites, sans clé ni serveur
    · Indices du jour et calendrier économique : widgets TradingView (fr)
    · Actualités : flux RSS francophones (Les Échos, Google Actualités FR)
-     lus via un relais CORS public gratuit (rss2json, puis allorigins, puis codetabs)
+     lus par le Worker de lolo (/rss, étape 21 A4), puis en secours via un relais CORS public gratuit (rss2json, allorigins, codetabs)
    Résultats gardés 20 min dans localStorage (pea_v3_news). Rien n'est chargé en mode test.
    ===================================================================== */
 const NEWS_KEY = 'pea_v3_news', NEWS_TTL = 20 * 60 * 1000;
@@ -1204,13 +1204,23 @@ function mkParseXml(xml, src) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   return [...doc.querySelectorAll('item')].map(it => {
     const g = s => it.querySelector(s)?.textContent?.trim() || '';
-    const s = mkSplit(g('title'), src || g('source'));
+    const s = mkSplit(g('title'), src || g('source') || it.getElementsByTagName('News:Source')[0]?.textContent?.trim() || '');   // News:Source : flux Bing Actualités
     return { title: s.title, src: s.src, link: g('link'), date: Date.parse(g('pubDate')) || 0 };
   });
 }
-/** Lit un flux RSS via les relais gratuits, du plus pratique au plus brut */
+/** Adresse du flux → adresse sur le Worker (liste fixe : Les Échos ou recherche Google Actualités), '' sinon */
+function mkWorkerUrl(url, base) {
+  if (url === MK_MARKET_FEEDS[0].url) return `${base}/rss?flux=echos`;
+  const m = /^https:\/\/news\.google\.com\/rss\/search\?q=([^&]*)/.exec(url);
+  return m ? `${base}/rss?q=${m[1]}` : '';
+}
+/** Lit un flux RSS : par le Worker d'abord, puis via les relais gratuits, du plus pratique au plus brut */
 async function mkFeed(url, src) {
-  const e = encodeURIComponent(url);
+  const e = encodeURIComponent(url), wu = mkWorkerUrl(url, workerUrl());
+  if (wu) try {
+    const items = mkParseXml(await (await mkFetch(wu)).text(), src);
+    if (items.length) return items;
+  } catch (err) {}
   try {
     const j = await (await mkFetch(`https://api.rss2json.com/v1/api.json?rss_url=${e}`)).json();
     if (j.status === 'ok' && j.items?.length) return j.items.map(it => {
@@ -5176,6 +5186,11 @@ function runTests() {
   test('Place de cotation : vide = Paris, ticker + suffixe connu = place, autre code = « autre »', () => all(
     yahooPlace('CW8', '') === 'PA' ? true : 'vide', yahooPlace('ASML', 'ASML.AS') === 'AS' ? true : 'AS', yahooPlace('X', 'AAPL') === 'autre' ? true : 'autre',
     yahooPlace('X', 'Y.DE') === 'autre' ? true : 'autre ticker'));
+  test('Actus par le Worker : Les Échos → flux=echos, Google Actualités → q, autre flux refusé', () => {
+    const b = 'https://w.dev', g = mkWorkerUrl(gnews('"Air Liquide" when:14d'), b);
+    return all(mkWorkerUrl(MK_MARKET_FEEDS[0].url, b) === b + '/rss?flux=echos' ? true : 'echos',
+               g === b + '/rss?q=' + encodeURIComponent('"Air Liquide" when:14d') ? true : g, mkWorkerUrl('https://ex.fr/rss', b) === '' ? true : 'autre accepté');
+  });
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
     return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
