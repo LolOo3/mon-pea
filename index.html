@@ -1038,10 +1038,11 @@
       <h3>Cours réels</h3>
       <label class="field">Source des cours
         <select id="setQuoteSrc">
-          <option value="auto">Automatique : Worker, puis Google Sheets en secours</option>
+          <option value="auto">Automatique</option>
           <option value="worker">Worker seulement</option>
           <option value="sheets">Google Sheets seulement</option>
         </select>
+        <small class="hint">Automatique : le Worker, et Google Sheets si le Worker ne répond pas.</small>
       </label>
       <label class="field">Adresse du Worker
         <input type="url" id="setWorkerUrl" placeholder="https://relais-cours.mon-pea.workers.dev" spellcheck="false" autocomplete="off">
