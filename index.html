@@ -197,6 +197,7 @@
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .sheetstatus { font-size:12.5px; margin-top:10px; line-height:1.45; overflow-wrap:anywhere; }
   .sheetstatus:empty { display:none; }
+  .syncchk { display:flex; gap:8px; align-items:center; font-size:13.5px; margin:2px 0 12px; cursor:pointer; }
   .sheetstatus .ok { color:var(--pos); }
   .sheetstatus .bad { color:var(--neg); }
   .busy .ico { display:inline-block; animation:spin 0.9s linear infinite; }
@@ -1052,6 +1053,10 @@
         <button class="btn primary" id="btnWorkerTest">Enregistrer et lire les cours</button>
       </div>
       <div class="sheetstatus" id="workerStatus" aria-live="polite"></div>
+    </section>
+    <section>
+      <h3>Synchronisation</h3>
+      <div id="syncBox"></div>
     </section>
     <section>
       <h3>Google Sheets (secours)</h3>
@@ -5221,6 +5226,9 @@ function runTests() {
     return all(a.ticker === 'MC' && a.name === 'LVMH' && a.isin === 'FR0000121014' && !('yahoo' in a) ? true : JSON.stringify(a),
                b.yahoo === 'ASML.AS' ? true : 'yahoo ' + b.yahoo, ficheFromWorker({ erreur: 'x' }) === null ? true : 'vide accepté');
   });
+  test('Synchro : nom d\'espace normalisé (minuscules, accents, espaces), trop court ou invalide refusé', () => all(
+    syncName(' Lolo PEA ') === 'lolo-pea' ? true : syncName(' Lolo PEA '), syncName('Élodie') === 'elodie' ? true : syncName('Élodie'),
+    syncName('ab') === '' ? true : 'court accepté', syncName('a/b-c') === '' ? true : 'slash accepté', document.getElementById('syncBox') ? true : 'section absente'));
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
     return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
@@ -5233,6 +5241,165 @@ function runTests() {
      <ul>${results.map(t => `<li>${t.ok ? '✅' : '❌'} ${t.name}${t.msg ? ` — <b>${t.msg}</b>` : ''}</li>`).join('')}</ul>`);
   return failed.length === 0;
 }
+
+/* =====================================================================
+   Synchronisation chiffrée PC / mobile (étape 21, B2) — Worker /sync, espace KV
+   · Nom d'espace → id = SHA-256("mon-pea:" + nom). Mot de passe + sel (public, gardé en ligne) → PBKDF2-SHA256
+     → 64 octets : 32 pour la clé qui protège la clé des données (KEK), 32 pour le jeton d'accès (le Worker n'en garde que l'empreinte).
+   · Clé des données (DEK, aléatoire) chiffrée par la KEK ; données chiffrées par la DEK (AES-GCM). Un futur code de secours
+     n'aura qu'à chiffrer la même DEK, sans tout rechiffrer.
+   · Rien ne part en clair. « Se souvenir » garde le jeton et la DEK dans ce navigateur (pea_v3_sync, jamais exporté).
+   ===================================================================== */
+const SYNC_KEY = 'pea_v3_sync', SYNC_ITER = 310000;
+const u8b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+/** Nom d'espace saisi → nom normalisé (minuscules, tirets), '' si invalide */
+function syncName(raw) {
+  const n = String(raw ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_]+/g, '-');
+  return /^[a-z0-9][a-z0-9-]{2,31}$/.test(n) ? n : '';
+}
+async function sha256hex(str) {
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const syncId = nom => sha256hex('mon-pea:' + nom);
+async function syncDerive(pass, sel) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: sel, iterations: SYNC_ITER }, base, 512));
+  return { kek: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']), jeton: u8b64(bits.slice(32)) };
+}
+async function aesEnc(key, u8) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, u8));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return u8b64(out);
+}
+async function aesDec(key, b) {
+  const u = b64u8(b);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, key, u.slice(12)));
+}
+const dekKey = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+const syncPack = async (dek, obj) => aesEnc(await dekKey(dek), new TextEncoder().encode(JSON.stringify(obj)));
+const syncUnpack = async (dek, b) => JSON.parse(new TextDecoder().decode(await aesDec(await dekKey(dek), b)));
+
+// État : { nom, id, souvenir, jeton, dek (b64), version, maj } ; secrets en mémoire seulement si « se souvenir » est décoché
+let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch (e) { return null; } })() || {};
+let syncUi = { busy: false, msg: '', err: false };
+function syncSave() {
+  const keep = sync.souvenir ? sync : { nom: sync.nom, souvenir: false };
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify(keep)); } catch (e) {}
+}
+const syncOn = () => !!(sync.id && sync.jeton && sync.dek);
+/** Heure ISO → « aujourd'hui à 17:21 » ou « le 15/12 à 17:21 » */
+const syncWhen = iso => { const l = isoToLocal(iso); if (!l) return '—'; return (l.slice(0, 10) === nowLocal().slice(0, 10) ? 'aujourd\'hui' : `le ${l.slice(8, 10)}/${l.slice(5, 7)}`) + ' à ' + l.slice(11, 16); };
+async function syncFetch(path, opts = {}) {
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const headers = { 'Content-Type': 'application/json', ...(sync.jeton && opts.auth !== false ? { Authorization: 'Bearer ' + sync.jeton } : {}) };
+    const r = await fetch(`${workerUrl()}/sync/${path}`, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: 'no-store', signal: ctl.signal });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    return { status: r.status, j: j || {} };
+  } catch (e) { return { status: 0, j: { erreur: e.name === 'AbortError' ? 'Le Worker ne répond pas' : 'Worker injoignable' } }; }
+  finally { clearTimeout(to); }
+}
+const syncErr = (r, d) => r.status === 0 ? r.j.erreur + ' : vérifie ta connexion.' : (r.j && r.j.erreur) || d || 'Erreur ' + r.status;
+async function syncRun(fn) {
+  if (syncUi.busy) return;
+  syncUi = { busy: true, msg: '', err: false }; renderSync();
+  try { const m = await fn(); syncUi = { busy: false, msg: m || '', err: false }; }
+  catch (e) { syncUi = { busy: false, msg: e.message, err: true }; }
+  renderSync();
+}
+/** Remplace les données de cet appareil par la copie en ligne, après confirmation */
+async function syncApply(rep) {
+  const d = migrate(await syncUnpack(b64u8(sync.dek), rep.donnees));
+  sync.version = rep.version; sync.maj = rep.maj; syncSave();
+  if (!confirm(`Remplacer les données de cet appareil par la copie en ligne (mise à jour ${syncWhen(rep.maj)}) ?\n\n${d.journal.length} opération(s), ${d.instruments.length} titre(s).`)) return 'Copie en ligne non appliquée.';
+  replaceData(d);
+  return 'Données récupérées ✓';
+}
+function syncForm() {
+  const nom = syncName(document.getElementById('syncNom').value), pass = document.getElementById('syncPass').value;
+  if (!nom) throw new Error('Nom d\'espace : 3 à 32 lettres, chiffres ou tirets.');
+  if (pass.length < 8) throw new Error('Mot de passe : 8 caractères minimum.');
+  return { nom, pass, souvenir: document.getElementById('syncSouvenir').checked };
+}
+async function syncCreate() {
+  const { nom, pass, souvenir } = syncForm(), id = await syncId(nom);
+  const r0 = await syncFetch(id + '/sel', { auth: false });
+  if (r0.status === 200) throw new Error(`Le nom « ${nom} » est déjà pris : choisis-en un autre, ou « Me connecter » si c'est le tien.`);
+  if (r0.status !== 404) throw new Error(syncErr(r0));
+  const sel = crypto.getRandomValues(new Uint8Array(16)), { kek, jeton } = await syncDerive(pass, sel);
+  const dek = crypto.getRandomValues(new Uint8Array(32));
+  const body = { sel: u8b64(sel), verif: await sha256hex(jeton), cle: await aesEnc(kek, dek), donnees: await syncPack(dek, data) };
+  const r = await syncFetch(id, { method: 'POST', body, auth: false });
+  if (r.status !== 201) throw new Error(syncErr(r));
+  sync = { nom, id, souvenir, jeton, dek: u8b64(dek), version: r.j.version, maj: r.j.maj }; syncSave();
+  document.getElementById('syncPass').value = '';
+  return `Espace « ${nom} » créé, données envoyées ✓ Sur ton autre appareil : même nom, même mot de passe, puis « Me connecter ».`;
+}
+async function syncConnect() {
+  const { nom, pass, souvenir } = syncForm(), id = await syncId(nom);
+  const r0 = await syncFetch(id + '/sel', { auth: false });
+  if (r0.status === 404) throw new Error(`Aucun espace « ${nom} » : vérifie le nom, ou « Créer mon espace ».`);
+  if (r0.status !== 200) throw new Error(syncErr(r0));
+  const { kek, jeton } = await syncDerive(pass, b64u8(r0.j.sel));
+  sync = { nom, id, souvenir, jeton };
+  const r = await syncFetch(id);
+  if (r.status === 403) { sync = { nom, souvenir }; throw new Error('Mot de passe incorrect.'); }
+  if (r.status !== 200) { sync = { nom, souvenir }; throw new Error(syncErr(r)); }
+  let dek;
+  try { dek = await aesDec(kek, r.j.cle); } catch (e) { sync = { nom, souvenir }; throw new Error('Mot de passe incorrect.'); }
+  sync.dek = u8b64(dek); syncSave();
+  document.getElementById('syncPass').value = '';
+  return syncApply(r.j);
+}
+async function syncSend() {
+  const r = await syncFetch(sync.id, { method: 'PUT', body: { donnees: await syncPack(b64u8(sync.dek), data), base: sync.version } });
+  if (r.status === 409) throw new Error(`La copie en ligne a été modifiée depuis un autre appareil (${syncWhen(r.j.maj)}) : clique d'abord « Récupérer ».`);
+  if (r.status === 403) throw new Error('Mot de passe changé ou espace remplacé : déconnecte-toi puis reconnecte-toi.');
+  if (r.status !== 200) throw new Error(syncErr(r));
+  sync.version = r.j.version; sync.maj = r.j.maj; syncSave();
+  return 'Données envoyées ✓';
+}
+async function syncGet() {
+  const r = await syncFetch(sync.id);
+  if (r.status === 403) throw new Error('Mot de passe changé ou espace remplacé : déconnecte-toi puis reconnecte-toi.');
+  if (r.status !== 200) throw new Error(syncErr(r));
+  return syncApply(r.j);
+}
+function renderSync() {
+  const el = document.getElementById('syncBox');
+  if (!el) return;
+  const st = syncUi.busy ? 'Un instant… (chiffrement)' : syncUi.msg ? `<span class="${syncUi.err ? 'bad' : 'ok'}">${syncUi.err ? '✗ ' : ''}${esc(syncUi.msg)}</span>` : '';
+  const html = syncOn() ? `
+      <div class="sheetstatus"><span class="ok">✓ Connecté à l'espace <b>${esc(sync.nom)}</b></span><br>Copie en ligne : ${syncWhen(sync.maj)}${sync.souvenir ? '' : ' · mot de passe non retenu sur cet appareil'}</div>
+      <div class="row-btns" style="margin-top:10px"><button class="btn primary" data-sync="send">⬆ Envoyer</button><button class="btn" data-sync="get">⬇ Récupérer</button><button class="linkbtn" data-sync="out">Se déconnecter</button></div>
+      <div class="sheetstatus">${st}</div>`
+    : `<p class="sub" style="margin:0 0 10px;font-size:13px">Retrouve tes données sur ton PC et ton téléphone. Elles sont chiffrées avec ton mot de passe avant de partir : personne d'autre ne peut les lire.</p>
+      <label class="field">Nom de ton espace<input type="text" id="syncNom" value="${esc(sync.nom || '')}" placeholder="ex. lolo-pea" autocomplete="username" spellcheck="false"><small class="hint">Le même sur tous tes appareils.</small></label>
+      <label class="field">Mot de passe de synchro<input type="password" id="syncPass" autocomplete="current-password"><small class="hint">8 caractères minimum. Oublié = copie en ligne illisible (tes appareils gardent leurs données).</small></label>
+      <label class="syncchk"><input type="checkbox" id="syncSouvenir"${sync.souvenir === false ? '' : ' checked'}> Se souvenir sur cet appareil</label>
+      <div class="row-btns"><button class="btn primary" data-sync="create">Créer mon espace</button><button class="btn" data-sync="connect">Me connecter</button></div>
+      <div class="sheetstatus">${st}</div>`;
+  const key = (syncOn() ? 'on' : 'off') + '|' + st + '|' + (sync.maj || '');
+  if (el._k === key) return;
+  if (el._k && el._k.startsWith('off') && !syncOn()) { el.querySelector('.sheetstatus:last-child').innerHTML = st; el._k = key; el.querySelectorAll('[data-sync]').forEach(b => b.disabled = syncUi.busy); return; }   // garde la saisie
+  el.innerHTML = html; el._k = key;
+  el.querySelectorAll('[data-sync]').forEach(b => b.disabled = syncUi.busy);
+}
+document.getElementById('syncBox').addEventListener('click', e => {
+  const a = e.target.closest('[data-sync]')?.dataset.sync;
+  if (!a) return;
+  if (a === 'create') syncRun(syncCreate);
+  else if (a === 'connect') syncRun(syncConnect);
+  else if (a === 'send') syncRun(syncSend);
+  else if (a === 'get') syncRun(syncGet);
+  else if (a === 'out' && confirm('Se déconnecter de l\'espace sur cet appareil ?\n\nTes données restent sur cet appareil et en ligne.')) {
+    sync = { nom: sync.nom, souvenir: sync.souvenir }; syncSave(); syncUi = { busy: false, msg: 'Déconnecté.', err: false }; renderSync();
+  }
+});
+document.getElementById('syncBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'syncPass') syncRun(syncConnect); });
+renderSync();
 
 /* =====================================================================
    Démarrage
