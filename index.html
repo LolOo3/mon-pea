@@ -1004,42 +1004,57 @@
   #wizModal .steps { display:flex; gap:4px; margin-top:8px; }
   #wizModal .steps i { height:4px; flex:1; border-radius:9px; background:var(--track); }
   #wizModal .steps i.on { background:var(--accent); }
-  #wizModal .q { font-size:17px; font-weight:650; margin:6px 0 4px; }
-  #wizModal .hint { font-size:12.5px; color:var(--muted); margin:0 0 14px; }
-  #wizModal .yn { display:grid; gap:10px; }
-  #wizModal .opt { display:flex; gap:12px; align-items:center; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px; text-align:left; font:inherit; color:inherit; cursor:pointer; }
-  #wizModal .opt:hover { border-color:var(--accent); }
-  #wizModal .opt b { display:block; font-size:15px; } #wizModal .opt .d { font-size:12.5px; color:var(--muted); }
-  #wizModal .opt .go { margin-left:auto; color:var(--muted); display:flex; }
-  #wizModal .oi { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; flex:none; background:var(--t1); color:var(--t1i); }
-  #wizModal .tit { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:10px; }
-  #wizModal .tit .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; }
-  #wizModal .tit .nm small { color:var(--muted); font-weight:400; margin-left:6px; }
-  #wizModal .tit .rm { color:var(--muted); background:none; border:0; padding:6px; margin:-6px; cursor:pointer; display:flex; }
-  #wizModal .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  #wizModal label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
-  #wizModal label + label { margin-top:12px; } #wizModal .g2 label + label { margin-top:0; }
-  #wizModal input { font:inherit; font-size:16px; padding:9px 11px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); width:100%; min-width:0; box-sizing:border-box; }
-  #wizModal input.bad { border-color:var(--neg); }
-  #wizModal .err { color:var(--neg); font-size:12px; margin:6px 0 0; }
-  #wizModal .search { margin-bottom:10px; }
-  #wizModal .add { color:var(--accent); background:none; border:1px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius:12px; padding:11px; width:100%; font:inherit; font-weight:600; cursor:pointer; }
-  #wizModal .acts { display:flex; gap:10px; margin-top:18px; }
-  #wizModal .acts .btn { flex:1; justify-content:center; min-height:44px; }
-  #wizModal .sk { display:block; margin:10px auto 0; color:var(--muted); font-size:13px; background:none; border:0; font-family:inherit; cursor:pointer; padding:8px; }
-  #wizModal .sum { background:var(--panel); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
-  #wizModal .sum div { display:flex; justify-content:space-between; gap:10px; padding:10px 14px; border-top:1px solid var(--border); font-size:14px; }
-  #wizModal .sum div:first-child { border-top:0; }
-  #wizModal .sum span { color:var(--muted); } #wizModal .sum b { font-variant-numeric:tabular-nums; }
-  #wizModal .ok { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; color:var(--muted); margin-top:12px; }
-  #wizModal .ok svg { color:var(--pos); flex:none; margin-top:1px; }
-  #wizModal .lnk[hidden] { display:none; }
-  #wizModal .impok { display:flex; gap:8px; align-items:flex-start; font-size:13px; background:color-mix(in srgb, var(--pos) 10%, var(--panel)); border:1px solid color-mix(in srgb, var(--pos) 35%, transparent); border-radius:12px; padding:10px 12px; margin-bottom:12px; }
-  #wizModal .impok svg { color:var(--pos); flex:none; margin-top:2px; }
-  #wizModal .tit.warn { border-color:color-mix(in srgb, var(--warn) 55%, transparent); }
-  #wizModal .miss { margin:8px 0 0; font-size:12px; color:var(--act-t); }
-  #wizModal .lnk.imp { margin:0 0 6px; padding:6px 0; }
-  #wizModal .lnk { display:inline-flex; gap:6px; align-items:center; color:var(--accent); font-weight:600; font-size:13px; background:none; border:0; font-family:inherit; cursor:pointer; padding:10px 0; margin-top:8px; }
+  :is(#wizModal, #wizInline) .q { font-size:17px; font-weight:650; margin:6px 0 4px; }
+  :is(#wizModal, #wizInline) .hint { font-size:12.5px; color:var(--muted); margin:0 0 14px; }
+  :is(#wizModal, #wizInline) .yn { display:grid; gap:10px; }
+  :is(#wizModal, #wizInline) .opt { display:flex; gap:12px; align-items:center; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px; text-align:left; font:inherit; color:inherit; cursor:pointer; }
+  :is(#wizModal, #wizInline) .opt:hover { border-color:var(--accent); }
+  :is(#wizModal, #wizInline) .opt b { display:block; font-size:15px; } :is(#wizModal, #wizInline) .opt .d { font-size:12.5px; color:var(--muted); }
+  :is(#wizModal, #wizInline) .opt .go { margin-left:auto; color:var(--muted); display:flex; }
+  :is(#wizModal, #wizInline) .oi { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; flex:none; background:var(--t1); color:var(--t1i); }
+  :is(#wizModal, #wizInline) .tit { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:10px; }
+  :is(#wizModal, #wizInline) .tit .nm { display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; }
+  :is(#wizModal, #wizInline) .tit .nm small { color:var(--muted); font-weight:400; margin-left:6px; }
+  :is(#wizModal, #wizInline) .tit .rm { color:var(--muted); background:none; border:0; padding:6px; margin:-6px; cursor:pointer; display:flex; }
+  :is(#wizModal, #wizInline) .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  :is(#wizModal, #wizInline) label { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted); }
+  :is(#wizModal, #wizInline) label + label { margin-top:12px; } :is(#wizModal, #wizInline) .g2 label + label { margin-top:0; }
+  :is(#wizModal, #wizInline) input { font:inherit; font-size:16px; padding:9px 11px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); width:100%; min-width:0; box-sizing:border-box; }
+  :is(#wizModal, #wizInline) input.bad { border-color:var(--neg); }
+  :is(#wizModal, #wizInline) .err { color:var(--neg); font-size:12px; margin:6px 0 0; }
+  :is(#wizModal, #wizInline) .search { margin-bottom:10px; }
+  :is(#wizModal, #wizInline) .add { color:var(--accent); background:none; border:1px dashed color-mix(in srgb, var(--accent) 45%, transparent); border-radius:12px; padding:11px; width:100%; font:inherit; font-weight:600; cursor:pointer; }
+  :is(#wizModal, #wizInline) .acts { display:flex; gap:10px; margin-top:18px; }
+  :is(#wizModal, #wizInline) .acts .btn { flex:1; justify-content:center; min-height:44px; }
+  :is(#wizModal, #wizInline) .sk { display:block; margin:10px auto 0; color:var(--muted); font-size:13px; background:none; border:0; font-family:inherit; cursor:pointer; padding:8px; }
+  :is(#wizModal, #wizInline) .sum { background:var(--panel); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
+  :is(#wizModal, #wizInline) .sum div { display:flex; justify-content:space-between; gap:10px; padding:10px 14px; border-top:1px solid var(--border); font-size:14px; }
+  :is(#wizModal, #wizInline) .sum div:first-child { border-top:0; }
+  :is(#wizModal, #wizInline) .sum span { color:var(--muted); } :is(#wizModal, #wizInline) .sum b { font-variant-numeric:tabular-nums; }
+  :is(#wizModal, #wizInline) .ok { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; color:var(--muted); margin-top:12px; }
+  :is(#wizModal, #wizInline) .ok svg { color:var(--pos); flex:none; margin-top:1px; }
+  :is(#wizModal, #wizInline) .lnk[hidden] { display:none; }
+  :is(#wizModal, #wizInline) .impok { display:flex; gap:8px; align-items:flex-start; font-size:13px; background:color-mix(in srgb, var(--pos) 10%, var(--panel)); border:1px solid color-mix(in srgb, var(--pos) 35%, transparent); border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+  :is(#wizModal, #wizInline) .impok svg { color:var(--pos); flex:none; margin-top:2px; }
+  :is(#wizModal, #wizInline) .tit.warn { border-color:color-mix(in srgb, var(--warn) 55%, transparent); }
+  :is(#wizModal, #wizInline) .miss { margin:8px 0 0; font-size:12px; color:var(--act-t); }
+  :is(#wizModal, #wizInline) .lnk.imp { margin:0 0 6px; padding:6px 0; }
+  :is(#wizModal, #wizInline) .lnk { display:inline-flex; gap:6px; align-items:center; color:var(--accent); font-weight:600; font-size:13px; background:none; border:0; font-family:inherit; cursor:pointer; padding:10px 0; margin-top:8px; }
+  #wizInline { max-width:560px; margin:0 auto; }
+  #wizInline .hd { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:2px; }
+  #wizInline h2 { margin:0; font-size:20px; }
+  #wizInline .q { margin-top:16px; }
+  #wizInline .ir { position:relative; }
+  #wizInline .imr { display:inline-flex; align-items:center; gap:6px; color:var(--accent); font:inherit; font-size:13.5px; font-weight:600; background:none; border:0; padding:12px 0; cursor:pointer; }
+  #wizInline .menu { position:absolute; right:0; top:100%; z-index:5; width:270px; background:var(--panel); border:1px solid var(--border); border-radius:14px; box-shadow:0 14px 30px -12px rgba(0,0,0,.3); padding:6px; }
+  #wizInline .menu button { display:flex; gap:10px; align-items:flex-start; width:100%; text-align:left; padding:10px; border-radius:10px; color:var(--text); background:none; border:0; font:inherit; cursor:pointer; }
+  #wizInline .menu button:hover, #wizInline .menu button:focus-visible { background:var(--hover); }
+  #wizInline .menu svg { color:var(--accent); flex:none; margin-top:2px; }
+  #wizInline .menu b { display:block; font-size:14px; } #wizInline .menu small { color:var(--muted); font-size:12px; }
+  #wizInline .wback { color:var(--muted); font:inherit; font-size:13.5px; background:none; border:0; padding:8px 0; margin:-4px 0 0; cursor:pointer; }
+  #wizInline .sec { border-top:1px solid var(--border); margin-top:18px; }
+  #wizInline .save { width:100%; justify-content:center; min-height:46px; margin-top:16px; }
+  #wizInline .vide { display:block; margin:10px auto 0; color:var(--muted); font:inherit; font-size:13px; text-decoration:underline; background:none; border:0; padding:8px; cursor:pointer; }
   @media (max-width:720px) { .exb .btn { width:100%; justify-content:center; } #wizModal { align-items:stretch; } }
 </style>
 </head>
@@ -1262,7 +1277,7 @@ tabsEl.innerHTML = TABS.map(t =>
   `<button class="tab" role="tab" id="tab-${t.id}" aria-controls="panel-${t.id}" aria-selected="false" tabindex="-1">${t.label}</button>`).join('');
 panelsEl.innerHTML = TABS.map(t => `
   <section class="tabpanel" role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" hidden>
-    <div id="view-${t.id}"></div>
+    ${t.id === 'operation' ? '<div id="view-wiz" hidden></div>' : ''}<div id="view-${t.id}"></div>
   </section>`).join('');
 
 function showTab(id, focus = false) {
@@ -4606,70 +4621,71 @@ function parseBankCsv(text) {
 }
 
 const wizModal = document.getElementById('wizModal');
-// Version allégée (lolo, 16 déc.) : 2 étapes après la question ; date d'ouverture et total versé → Paramètres, plus tard
-const WIZ_STEPS = { q: ['Commencer', 0], restore: ['Restaurer mes données', 0], titres: ['Vos titres', 1], cash: ['Vos espèces', 2], dep: ['Premier versement', 0] };
-const WIZ_BACK = { titres: 'q', cash: 'titres', restore: 'q', dep: 'q' };
+/* « Commencer » (validé par lolo le 16 déc., maquettes/commencer-positions/v2) : la saisie du portefeuille s'affiche
+   directement dans l'onglet Opération (à la place du formulaire, #view-wiz) (titres qté + PRU, espèces), avec « Importer / Restaurer » à droite du titre.
+   Seul le premier versement (« Mon PEA est vide ») passe par une petite fenêtre. */
 const ETF_RE = /\b(ETF|MSCI|S&P|STOXX|Amundi|iShares|Lyxor|Easy)\b/i;
 let wiz = null, wizLastFocus = null;
 const wizNum = s => String(s ?? '').trim() === '' ? null : parseNum(s);
 const isoOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
+const wizView = document.getElementById('view-wiz');
+const wizRoot = () => wiz && wiz.inline ? wizView : wizModal;
+/** Rend le formulaire d'opération habituel à l'onglet Opération */
+function wizHide() { wizView.hidden = true; wizView.innerHTML = ''; document.getElementById('view-operation').hidden = false; }
 
 function openWiz() {
-  wizLastFocus = document.activeElement;
-  wiz = { step: 'q', titres: [], search: '', cash: '', imp: '', dep: { amount: '', date: todayIso() }, err: {} };
-  wizModal.hidden = false; document.body.classList.add('noscroll');
-  wizGo('q');
+  wiz = { inline: true, titres: [], search: '', cash: '', imp: '', menu: false, dep: { amount: '', date: todayIso() }, err: {} };
+  showTab('operation'); renderWiz(); window.scrollTo(0, 0);
+  wizRoot().querySelector('.search')?.focus();
 }
-function closeWiz(ask = true) {
-  if (!wiz) return;
-  if (ask && (wiz.titres.length || wiz.cash || wiz.dep.amount) && !confirm('Fermer l\'assistant ?\n\nCe que vous avez saisi sera perdu.')) return;
-  wiz = null; wizModal.hidden = true;
+/** Fenêtre « Premier versement » (ouverte depuis la saisie du portefeuille) */
+function openDeposit() {
+  wizLastFocus = document.activeElement;
+  wiz.inline = false; wiz.menu = false; wiz.err = {};
+  wizModal.hidden = false; document.body.classList.add('noscroll');
+  renderWiz();
+  wizModal.querySelector('#wizBody input')?.focus();
+}
+function closeDeposit() {
+  if (!wiz || wiz.inline) return;
+  wiz.inline = true; wiz.err = {}; wizModal.hidden = true;
   if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('noscroll');
   if (wizLastFocus && document.contains(wizLastFocus)) wizLastFocus.focus();
 }
-function wizGo(step, focusSel) {
-  wiz.step = step; wiz.err = {};
-  renderWiz();
-  wizModal.querySelector('.mbody').scrollTop = 0;
-  const f = wizModal.querySelector(focusSel || '#wizBody input, #wizBody .opt, #wizBody .btn.primary');
-  if (f) f.focus();
-}
-const wizActs = (label, back = true) => `<div class="acts">${back ? '<button type="button" class="btn" data-w="back">Retour</button>' : ''}<button type="button" class="btn primary" data-w="next">${label}</button></div>`;
 const wizErr = k => wiz.err[k] ? `<p class="err" role="alert" data-e="${k}">${esc(wiz.err[k])}</p>` : '';
 const wizIn = (key, label, val, extra = '') => `<label>${label}<input data-k="${key}" value="${esc(val)}" ${extra}${wiz.err[key] ? ' class="bad" aria-invalid="true"' : ''}></label>${wizErr(key)}`;
 
+/** Saisie du portefeuille, dans l'onglet Positions */
+function wizPfHtml() {
+  const T = wiz.titres, item = (w, ico, b, d) => `<button type="button" role="menuitem" data-w="${w}">${wizSvg(ico, 16)}<span><b>${b}</b><small>${d}</small></span></button>`;
+  return `<div id="wizInline"><button type="button" class="wback" data-w="home">‹ Retour</button><div class="hd"><h2>Mon portefeuille</h2><span class="ir"><button type="button" class="imr" data-w="menu" aria-haspopup="menu" aria-expanded="${wiz.menu}">${wizSvg('file', 15)}Importer / Restaurer</button>
+      ${wiz.menu ? `<div class="menu" role="menu">${item('csv', 'file', 'Fichier de ma banque', 'Tableau CSV exporté du site de la banque')}${item('file', 'restore', 'Sauvegarde Mon PEA', 'Fichier .json (Paramètres → Exporter)')}${item('sync', 'sync', 'Mon autre appareil', 'Avec la synchronisation')}</div>` : ''}</span></div>
+    <input type="file" id="wizCsv" accept=".csv,.txt,text/csv" hidden>
+    ${wiz.imp ? `<div class="impok">${wizSvg('check', 16)}<span>${wiz.imp}</span></div>` : ''}<p class="hint">Recopiez vos titres depuis l'appli de votre banque : quantité et PRU (parfois appelé « prix de revient »).</p>
+    <p class="q">Vos titres</p>
+    ${T.map((t, i) => `<div class="tit${t.miss ? ' warn' : ''}" data-i="${i}"><div class="nm"><span>${esc(t.fiche.name || t.fiche.isin || 'Nouveau titre')}${t.fiche.ticker && !t.needTicker ? `<small>${esc(t.fiche.ticker)}</small>` : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Retirer ${esc(t.fiche.name || 'ce titre')}">${wizSvg('x', 14)}</button></div>
+      ${t.needTicker ? `<label style="margin-bottom:10px">Code du titre (ticker, ex. AI pour Air Liquide)<input data-wt="ticker" value="${esc(t.fiche.ticker)}" autocapitalize="characters"${wiz.err['t' + i + 'ticker'] ? ' class="bad"' : ''}></label>` : ''}
+      <div class="g2"><label>Quantité<input data-wt="qty" inputmode="decimal" value="${esc(t.qty)}"${wiz.err['t' + i + 'qty'] ? ' class="bad"' : ''}></label><label>PRU (€)<input data-wt="pru" inputmode="decimal" value="${esc(t.pru)}"${wiz.err['t' + i + 'pru'] ? ' class="bad"' : ''}></label></div>
+      ${t.miss && !(parseNum(t.pru) > 0) ? `<p class="miss">${t.miss}</p>` : ''}${['ticker', 'qty', 'pru'].map(k => wizErr('t' + i + k)).join('')}</div>`).join('')}
+    <input class="search" data-k="search" list="wizCat" value="${esc(wiz.search)}" placeholder="Nom ou ISIN ${T.length ? 'd\'un autre titre' : 'd\'un titre'}…" aria-label="Nom ou ISIN du titre à ajouter">
+    <datalist id="wizCat">${sampleData().instruments.map(i => `<option value="${esc(i.name)}"></option>`).join('')}</datalist>
+    <button type="button" class="add" data-w="add">＋ Ajouter un titre</button>${wizErr('titres')}
+    <div class="sec"><p class="q">Vos espèces</p><p class="hint">Le solde « liquidités » affiché par votre banque. 0 s'il n'y en a pas.</p>
+      ${wizIn('cash', 'Espèces disponibles (€)', wiz.cash, 'inputmode="decimal" placeholder="0"')}</div>
+    <button type="button" class="btn primary save" data-w="save">Enregistrer mon portefeuille</button>
+    <button type="button" class="vide" data-w="no">Mon PEA est vide : faire un premier versement</button></div>`;
+}
 function renderWiz() {
-  const [title, n] = WIZ_STEPS[wiz.step];
-  document.getElementById('wizTitle').textContent = title;
-  document.getElementById('wizSub').textContent = n ? `Étape ${n} sur 2` : 'Pour commencer';
-  document.getElementById('wizSteps').innerHTML = n ? [1, 2].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('') : '';
-  const opt = (w, ico, b, d) => `<button type="button" class="opt" data-w="${w}">${ico ? `<span class="oi">${wizSvg(ico)}</span>` : ''}<span><b>${b}</b><span class="d">${d}</span></span><span class="go">${wizSvg('chev', 16)}</span></button>`;
-  const T = wiz.titres;
-  const body = {
-    q: () => `<p class="q">Avez-vous déjà des titres sur votre PEA ?</p><p class="hint">Des actions ou des ETF achetés avant aujourd'hui.</p>
-      <div class="yn">${opt('yes', '', 'Oui, j\'ai déjà des titres', 'Recopiez-les depuis votre banque : quantité et PRU.')}${opt('no', '', 'Non, mon PEA est vide', 'On commence par votre premier versement.')}</div>
-      <button type="button" class="lnk" data-w="restore">${wizSvg('restore', 15)}Restaurer une sauvegarde ou un autre appareil</button>`,
-    restore: () => `<p class="hint">Vos titres, espèces et tout l'historique reviennent d'un coup : l'assistant n'est plus nécessaire.</p>
-      <div class="yn">${opt('file', 'file', 'Un fichier de sauvegarde', 'Le fichier .json exporté depuis Mon PEA (Paramètres → Exporter).')}${opt('sync', 'sync', 'Mon autre appareil', 'Avec le nom d\'espace et le mot de passe de la synchronisation.')}</div>
-      <div class="acts"><button type="button" class="btn" data-w="back">Retour</button></div>`,
-    titres: () => `${wiz.imp ? `<div class="impok">${wizSvg('check', 16)}<span>${wiz.imp}</span></div>` : `<button type="button" class="lnk imp" data-w="csv">${wizSvg('file', 15)}Importer un tableau (CSV)</button>`}<input type="file" id="wizCsv" accept=".csv,.txt,text/csv" hidden><p class="hint">Ouvrez l'appli de votre banque, rubrique « portefeuille » : pour chaque titre, recopiez la quantité et le PRU (parfois appelé « prix de revient »).</p>
-      ${T.map((t, i) => `<div class="tit${t.miss ? ' warn' : ''}" data-i="${i}"><div class="nm"><span>${esc(t.fiche.name || t.fiche.isin || 'Nouveau titre')}${t.fiche.ticker && !t.needTicker ? `<small>${esc(t.fiche.ticker)}</small>` : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Retirer ${esc(t.fiche.name || 'ce titre')}">${wizSvg('x', 14)}</button></div>
-        ${t.needTicker ? `<label style="margin-bottom:10px">Code du titre (ticker, ex. AI pour Air Liquide)<input data-t="ticker" value="${esc(t.fiche.ticker)}" autocapitalize="characters"${wiz.err['t' + i + 'ticker'] ? ' class="bad"' : ''}></label>` : ''}
-        <div class="g2"><label>Quantité<input data-t="qty" inputmode="decimal" value="${esc(t.qty)}"${wiz.err['t' + i + 'qty'] ? ' class="bad"' : ''}></label><label>PRU (€)<input data-t="pru" inputmode="decimal" value="${esc(t.pru)}"${wiz.err['t' + i + 'pru'] ? ' class="bad"' : ''}></label></div>
-        ${t.miss && !(parseNum(t.pru) > 0) ? `<p class="miss">${t.miss}</p>` : ''}${['ticker', 'qty', 'pru'].map(k => wizErr('t' + i + k)).join('')}</div>`).join('')}
-      <input class="search" data-k="search" list="wizCat" value="${esc(wiz.search)}" placeholder="Nom ou ISIN ${T.length ? 'd\'un autre titre' : 'd\'un titre'}…" aria-label="Nom ou ISIN du titre à ajouter">
-      <datalist id="wizCat">${sampleData().instruments.map(i => `<option value="${esc(i.name)}"></option>`).join('')}</datalist>
-      <button type="button" class="add" data-w="add">＋ Ajouter un titre</button>${wizErr('titres')}${wizActs('Suivant')}`,
-    cash: () => `<p class="q">Combien d'espèces sur votre PEA ?</p><p class="hint">Le solde « liquidités » ou « espèces » affiché par votre banque. Mettez 0 s'il n'y en a pas.</p>
-      ${wizIn('cash', 'Espèces disponibles (€)', wiz.cash, 'inputmode="decimal" placeholder="0"')}
-      <p class="ok">${wizSvg('check', 16)}Les cours du jour s'afficheront automatiquement. Date d'ouverture et total versé : à régler plus tard dans Paramètres, si vous le souhaitez.</p>${wizActs('Terminer')}`,
-    dep: () => `<p class="q">Combien avez-vous versé sur votre PEA ?</p><p class="hint">L'argent viré de votre compte courant vers le PEA. Vous ajouterez vos achats ensuite.</p>
-      <div class="g2"><div>${wizIn('depAmount', 'Montant (€)', wiz.dep.amount, 'inputmode="decimal" placeholder="ex. 1 000"')}</div><div>${wizIn('depDate', 'Date', wiz.dep.date, `type="date" max="${todayIso()}"`)}</div></div>${wizActs('Enregistrer')}`,
-  }[wiz.step];
-  document.getElementById('wizBody').innerHTML = body();
+  if (wiz.inline) { wizView.innerHTML = wizPfHtml(); wizView.hidden = false; document.getElementById('view-operation').hidden = true; return; }
+  document.getElementById('wizTitle').textContent = 'Premier versement';
+  document.getElementById('wizSub').textContent = 'Pour commencer';
+  document.getElementById('wizSteps').innerHTML = '';
+  document.getElementById('wizBody').innerHTML = `<p class="q">Combien avez-vous versé sur votre PEA ?</p><p class="hint">L'argent viré de votre compte courant vers le PEA. Vous ajouterez vos achats ensuite.</p>
+    <div class="g2"><div>${wizIn('depAmount', 'Montant (€)', wiz.dep.amount, 'inputmode="decimal" placeholder="ex. 1 000"')}</div><div>${wizIn('depDate', 'Date', wiz.dep.date, `type="date" max="${todayIso()}"`)}</div></div>
+    <div class="acts"><button type="button" class="btn" data-w="back">Retour</button><button type="button" class="btn primary" data-w="dep">Enregistrer</button></div>`;
 }
 
-const wizNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const wizNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Titre du catalogue (exemple) par ISIN, ticker ou nom */
 function wizCat(q) {
   const k = String(q || '').trim().toUpperCase(), C = sampleData().instruments;
@@ -4695,14 +4711,14 @@ async function wizCsv(file) {
     let f = null;
     try { const res = await fetch(`${workerUrl()}/isin?c=${encodeURIComponent(t.fiche.isin)}`, { cache: 'no-store' }); if (res.ok) f = ficheFromWorker(await res.json()); } catch (e) {}
     if (!wiz || !wiz.titres.includes(t)) return;
-    if (f && !wiz.titres.some(u => u.fiche.ticker === f.ticker)) { t.fiche = { ...f, name: t.fiche.name || f.name }; t.needTicker = false; if (wiz.step === 'titres') renderWiz(); }
+    if (f && !wiz.titres.some(u => u.fiche.ticker === f.ticker)) { t.fiche = { ...f, name: t.fiche.name || f.name }; t.needTicker = false; if (wiz.inline) renderWiz(); }
   }
 }
 
 /** Ajoute le titre tapé : catalogue (nom, ticker ou ISIN), sinon Worker pour un ISIN, sinon saisie du ticker à la main */
 async function wizAdd() {
   const q = wiz.search.trim(), k = q.toUpperCase();
-  if (!q) { wiz.err = { titres: 'Tapez le nom ou l\'ISIN du titre.' }; renderWiz(); return wizModal.querySelector('.search').focus(); }
+  if (!q) { wiz.err = { titres: 'Tapez le nom ou l\'ISIN du titre.' }; renderWiz(); return wizRoot().querySelector('.search').focus(); }
   const cat = wizCat(q);
   let fiche = cat ? { ticker: cat.ticker, name: cat.name, isin: cat.isin, type: cat.type, sector: cat.sector, geo: cat.geo } : null;
   if (!fiche && ISIN_RE.test(k)) {
@@ -4719,15 +4735,14 @@ async function wizAdd() {
   wiz.titres.push({ fiche, qty: '', pru: '', needTicker: !fiche.ticker });
   wiz.search = ''; wiz.err = {};
   renderWiz();
-  const card = wizModal.querySelector(`.tit[data-i="${wiz.titres.length - 1}"]`);
-  card.querySelector('input').focus();
+  wizRoot().querySelector(`.tit[data-i="${wiz.titres.length - 1}"] input`)?.focus();
 }
 
-/** Contrôle de l'étape en cours → true si on peut avancer */
+/** Contrôle avant enregistrement → true si tout est bon */
 function wizCheck() {
   const e = {}, T = wiz.titres;
-  if (wiz.step === 'titres') {
-    if (!T.length) e.titres = 'Ajoutez au moins un titre, ou revenez en arrière et choisissez « Non ».';
+  if (wiz.inline) {
+    if (!T.length) e.titres = 'Ajoutez au moins un titre, ou importez le fichier de votre banque.';
     T.forEach((t, i) => {
       if (t.needTicker) {
         const tk = t.fiche.ticker = String(t.fiche.ticker || '').trim().toUpperCase();
@@ -4738,84 +4753,98 @@ function wizCheck() {
       if (!(parseNum(t.qty) > 0)) e['t' + i + 'qty'] = 'Quantité supérieure à 0.';
       if (!(parseNum(t.pru) > 0)) e['t' + i + 'pru'] = 'PRU supérieur à 0.';
     });
-  }
-  if (wiz.step === 'cash' && wiz.cash !== '' && !(parseNum(wiz.cash) >= 0)) e.cash = 'Montant positif ou nul.';
-  if (wiz.step === 'dep') {
+    if (wiz.cash !== '' && !(parseNum(wiz.cash) >= 0)) e.cash = 'Montant positif ou nul.';
+  } else {
     if (!(parseNum(wiz.dep.amount) > 0)) e.depAmount = 'Montant supérieur à 0.';
     if (!isoOk(wiz.dep.date) || wiz.dep.date > todayIso()) e.depDate = 'Date invalide.';
   }
   wiz.err = e;
-  if (Object.keys(e).length) { renderWiz(); const b = wizModal.querySelector('#wizBody .bad, #wizBody .err'); if (b) b.scrollIntoView({ block: 'center' }); return false; }
+  if (Object.keys(e).length) { renderWiz(); const b = wizRoot().querySelector('.bad, .err'); if (b) b.scrollIntoView({ block: 'center' }); return false; }
   return true;
 }
 function wizFinish() {
   const w = { titres: wiz.titres.map(t => ({ fiche: t.fiche, qty: parseNum(t.qty), pru: parseNum(t.pru) })),
               cash: wizNum(wiz.cash) || 0, openDate: null, paid: null };
   const d = wizBuild(data, w);
-  closeWiz(false);
+  wiz = null; wizHide();
   replaceData(d);
   showTab('overview'); window.scrollTo(0, 0);
-  toast(`Portefeuille prêt : ${w.titres.length} titre${w.titres.length > 1 ? 's' : ''}.`);
+  toast(`Portefeuille enregistré : ${w.titres.length} titre${w.titres.length > 1 ? 's' : ''}.`);
   if (autoQuotesOn()) fetchQuotes({ silent: true });
 }
 function wizDeposit() {
   const op = makeOp('versement', { date: wiz.dep.date, amount: wiz.dep.amount });
-  closeWiz(false);
+  wiz = null; wizHide(); wizModal.hidden = true;
+  if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('noscroll');
   update(d => { d.journal.push(op); });
   showTab('overview'); window.scrollTo(0, 0);
   toast('Versement enregistré. Ajoutez vos achats depuis l\'onglet Opération.');
 }
 
-wizModal.addEventListener('change', e => {
+/* Écouteurs communs : saisie du portefeuille (onglet Positions) et fenêtre du premier versement */
+function wizOnChange(e) {
   if (e.target.id !== 'wizCsv' || !e.target.files[0] || !wiz) return;
   wizCsv(e.target.files[0]); e.target.value = '';
-});
-wizModal.addEventListener('input', e => {
+}
+function wizOnInput(e) {
   if (!wiz) return;
   const t = e.target, i = t.closest('.tit') ? +t.closest('.tit').dataset.i : -1;
   // L'erreur du champ disparaît dès qu'on le corrige
-  const ek = t.dataset.t && i >= 0 ? 't' + i + t.dataset.t : t.dataset.k;
-  if (ek && wiz.err[ek]) { delete wiz.err[ek]; t.classList.remove('bad'); t.removeAttribute('aria-invalid'); wizModal.querySelector(`[data-e="${ek}"]`)?.remove(); }
-  if (t.dataset.t && i >= 0) { if (t.dataset.t === 'ticker') wiz.titres[i].fiche.ticker = t.value; else wiz.titres[i][t.dataset.t] = t.value; }
+  const ek = t.dataset.wt && i >= 0 ? 't' + i + t.dataset.wt : t.dataset.k;
+  if (ek && wiz.err[ek]) { delete wiz.err[ek]; t.classList.remove('bad'); t.removeAttribute('aria-invalid'); wizRoot().querySelector(`[data-e="${ek}"]`)?.remove(); }
+  if (t.dataset.wt === 'pru' && parseNum(t.value) > 0) t.closest('.tit').querySelector('.miss')?.remove();
+  if (t.dataset.wt && i >= 0) { if (t.dataset.wt === 'ticker') wiz.titres[i].fiche.ticker = t.value; else wiz.titres[i][t.dataset.wt] = t.value; }
   else if (t.dataset.k === 'depAmount') wiz.dep.amount = t.value;
   else if (t.dataset.k === 'depDate') wiz.dep.date = t.value;
   else if (t.dataset.k) wiz[t.dataset.k] = t.value;
-});
-wizModal.addEventListener('keydown', e => {
-  if (!wiz || e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+}
+function wizOnKey(e) {
+  if (!wiz || e.key !== 'Enter' || e.target.tagName !== 'INPUT' || !e.target.closest('#wizInline, #wizModal')) return;
   e.preventDefault();
-  if (e.target.dataset.k === 'search') wizAdd(); else wizModal.querySelector('[data-w="next"]')?.click();
-});
-wizModal.addEventListener('click', e => {
-  if (!wiz) return;
-  if (e.target.closest('#wizClose')) return closeWiz();
+  if (e.target.dataset.k === 'search') wizAdd(); else if (!wiz.inline) wizModal.querySelector('[data-w="dep"]')?.click();
+}
+function wizOnClick(e) {
+  if (!wiz || !e.target.closest('#wizInline, #wizModal')) return;
+  if (e.target.closest('#wizClose') || (e.target === wizModal)) return closeDeposit();
   const rm = e.target.closest('[data-rm]');
-  if (rm) { wiz.titres.splice(+rm.dataset.rm, 1); wiz.err = {}; renderWiz(); return wizModal.querySelector('.search').focus(); }
+  if (rm) { wiz.titres.splice(+rm.dataset.rm, 1); wiz.err = {}; renderWiz(); return wizRoot().querySelector('.search').focus(); }
   const b = e.target.closest('[data-w]');
   if (!b) return;
-  const a = b.dataset.w, s = wiz.step;
-  if (a === 'back') return wizGo(WIZ_BACK[s] || 'q');
-  if (a === 'yes') return wizGo('titres', wiz.titres.length ? null : '#wizBody .search');
-  if (a === 'no') return wizGo('dep');
-  if (a === 'restore') return wizGo('restore');
+  const a = b.dataset.w;
+  if (a !== 'menu') wiz.menu = false;
+  if (a === 'menu') { wiz.menu = !wiz.menu; renderWiz(); return wizRoot().querySelector(wiz.menu ? '.menu button' : '.imr')?.focus(); }
   if (a === 'add') return wizAdd();
-  if (a === 'csv') return document.getElementById('wizCsv').click();
-  if (a === 'file') { closeWiz(false); return document.getElementById('fileImport').click(); }
+  if (a === 'csv') { renderWiz(); return document.getElementById('wizCsv').click(); }
+  if (a === 'file') { renderWiz(); return document.getElementById('fileImport').click(); }
   if (a === 'sync') {
-    closeWiz(false); openSettings();
+    renderWiz(); openSettings();
     const box = document.getElementById('syncBox');
     box.scrollIntoView({ block: 'start' });
-    const f = box.querySelector('input'); if (f) f.focus();
+    box.querySelector('input')?.focus();
     return;
   }
-  if (a === 'next') {
-    if (!wizCheck()) return;
-    if (s === 'titres') return wizGo('cash');
-    if (s === 'cash') return wizFinish();
-    if (s === 'dep') return wizDeposit();
+  if (a === 'no') return openDeposit();
+  if (a === 'home') {
+    if ((wiz.titres.length || wiz.cash) && !confirm('Revenir à l\'accueil ?\n\nCe que vous avez saisi sera perdu.')) return;
+    wiz = null; wizHide(); showTab('overview'); window.scrollTo(0, 0); return;
   }
+  if (a === 'back') return closeDeposit();
+  if (a === 'save' && wizCheck()) return wizFinish();
+  if (a === 'dep' && wizCheck()) return wizDeposit();
+}
+for (const el of [wizModal, wizView]) {
+  el.addEventListener('change', wizOnChange);
+  el.addEventListener('input', wizOnInput);
+  el.addEventListener('keydown', wizOnKey);
+  el.addEventListener('click', wizOnClick);
+}
+// Menu « Importer / Restaurer » : se ferme en cliquant ailleurs ou avec Échap
+document.addEventListener('click', e => { if (wiz && wiz.menu && !e.target.closest('.ir')) { wiz.menu = false; renderWiz(); } });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !wiz) return;
+  if (!wizModal.hidden) { e.preventDefault(); closeDeposit(); }
+  else if (wiz.menu) { e.preventDefault(); wiz.menu = false; renderWiz(); wizRoot().querySelector('.imr')?.focus(); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && wiz && !wizModal.hidden) { e.preventDefault(); closeWiz(); } });
 
 /* =====================================================================
    Contrôle des calculs — ouvrir mon-pea.html?test
