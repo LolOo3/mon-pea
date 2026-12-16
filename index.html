@@ -4343,7 +4343,7 @@ document.getElementById('btnSample').addEventListener('click', () => {
    Onglet PRU : simulateur (acheter → nouveau PRU, PRU cible → parts à acheter, vendre → gain)
    Maquette validée : maquettes/simulateur-pru/. Frais par ordre et taux des prélèvements sociaux : Paramètres.
    ===================================================================== */
-const PRU_MODES = { buy: 'Acheter', target: 'PRU cible', sell: 'Vendre' };
+const PRU_MODES = { target: 'PRU cible', buy: 'Acheter', sell: 'Vendre' };   // PRU cible en premier (demande de lolo, 16 déc.)
 /** Frais d'un ordre : fixe + % du montant (0 si montant nul) */
 const pruFee = (amount, f) => amount > 0 ? (f.fixed > 0 ? f.fixed : 0) + amount * (f.pct > 0 ? f.pct : 0) / 100 : 0;
 const pruFeeCfg = s => ({ fixed: +s.feeFixed || 0, pct: +s.feePct || 0 });
@@ -4390,7 +4390,7 @@ const pruNum = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
 function pruInFrom(ticker) {
   const p = ticker ? P.positions.find(x => x.ticker === ticker && x.qty > 0) : null;
   const price = p && p.price > 0 ? pruNum(p.price) : '';
-  return { src: p ? p.ticker : '', mode: pruIn ? pruIn.mode : (ui.pruMode in PRU_MODES ? ui.pruMode : 'buy'), simId: null,
+  return { src: p ? p.ticker : '', mode: pruIn ? pruIn.mode : (ui.pruMode in PRU_MODES ? ui.pruMode : 'target'), simId: null,
            pru: p ? pruNum(p.pru) : '', qty: p ? numStr(p.qty) : '', price,
            buys: [{ q: '', p: price }], target: '', tprice: price, sprice: price, sqty: p ? numStr(p.qty) : '' };
 }
@@ -5229,6 +5229,11 @@ function runTests() {
   test('Synchro : nom d\'espace normalisé (minuscules, accents, espaces), trop court ou invalide refusé', () => all(
     syncName(' Lolo PEA ') === 'lolo-pea' ? true : syncName(' Lolo PEA '), syncName('Élodie') === 'elodie' ? true : syncName('Élodie'),
     syncName('ab') === '' ? true : 'court accepté', syncName('a/b-c') === '' ? true : 'slash accepté', document.getElementById('syncBox') ? true : 'section absente'));
+  test('Synchro, garde-fou : copie en ligne vide ou avec moins d\'opérations signalée, appareil vide jamais bloqué', () => {
+    const full = sampleData(), empty = emptyData(), less = { ...full, journal: full.journal.slice(0, 3) };
+    return all(syncShrink(full, empty).includes('VIDE') ? true : 'vide non signalé', syncShrink(full, less).includes('moins') ? true : 'moins non signalé',
+               syncShrink(empty, full) === '' ? true : 'appareil vide signalé', syncShrink(full, full) === '' ? true : 'identique signalé');
+  });
   test('Cours du Worker appliqués avec la source « worker »', () => {
     const r = applyQuotes(sampleData().instruments, { CW8: { price: 600, dayPct: 1 } }, '2026-12-16T16:00', 'worker');
     return r.instruments.find(i => i.ticker === 'CW8').priceSrc === 'worker' ? true : 'source';
@@ -5313,9 +5318,20 @@ async function syncRun(fn) {
 async function syncApply(rep) {
   const d = migrate(await syncUnpack(b64u8(sync.dek), rep.donnees));
   sync.version = rep.version; sync.maj = rep.maj; syncSave();
-  if (!confirm(`Remplacer les données de cet appareil par la copie en ligne (mise à jour ${syncWhen(rep.maj)}) ?\n\n${d.journal.length} opération(s), ${d.instruments.length} titre(s).`)) return 'Copie en ligne non appliquée.';
+  const w = syncShrink(data, d);
+  if (!confirm(`Remplacer les données de cet appareil par la copie en ligne (mise à jour ${syncWhen(rep.maj)}) ?\n\n`
+    + `Copie en ligne : ${d.journal.length} opération(s), ${d.instruments.length} titre(s).\nCet appareil : ${data.journal.length} opération(s), ${data.instruments.length} titre(s).`
+    + (w ? `\n\n⚠ ATTENTION : ${w}\nSi tes bonnes données sont sur cet appareil, clique « Annuler » puis « Envoyer ».` : ''))) return 'Copie en ligne non appliquée : les données de cet appareil sont gardées.';
   replaceData(d);
   return 'Données récupérées ✓';
+}
+/** Garde-fou (B3) : la copie reçue a-t-elle moins de contenu que cet appareil ? → message, sinon '' */
+function syncShrink(local, remote) {
+  const n = d => d.journal.length + d.instruments.length + (d.savings || []).length;
+  if (!n(local)) return '';
+  if (!n(remote)) return 'la copie en ligne est VIDE, alors que cet appareil contient des données.';
+  if (remote.journal.length < local.journal.length) return `la copie en ligne a moins d'opérations (${remote.journal.length}) que cet appareil (${local.journal.length}).`;
+  return '';
 }
 function syncForm() {
   const nom = syncName(document.getElementById('syncNom').value), pass = document.getElementById('syncPass').value;
@@ -5328,6 +5344,7 @@ async function syncCreate() {
   const r0 = await syncFetch(id + '/sel', { auth: false });
   if (r0.status === 200) throw new Error(`Le nom « ${nom} » est déjà pris : choisis-en un autre, ou « Me connecter » si c'est le tien.`);
   if (r0.status !== 404) throw new Error(syncErr(r0));
+  if (!data.journal.length && !data.instruments.length && !confirm('Cet appareil est vide : l\'espace sera créé avec des données vides.\n\nSi tes données sont sur un autre appareil, crée plutôt l\'espace depuis celui-là.\n\nCréer quand même ?')) return 'Création annulée.';
   const sel = crypto.getRandomValues(new Uint8Array(16)), { kek, jeton } = await syncDerive(pass, sel);
   const dek = crypto.getRandomValues(new Uint8Array(32));
   const body = { sel: u8b64(sel), verif: await sha256hex(jeton), cle: await aesEnc(kek, dek), donnees: await syncPack(dek, data) };
