@@ -1027,6 +1027,12 @@
   #wizModal .sum span { color:var(--muted); } #wizModal .sum b { font-variant-numeric:tabular-nums; }
   #wizModal .ok { display:flex; gap:8px; align-items:flex-start; font-size:12.5px; color:var(--muted); margin-top:12px; }
   #wizModal .ok svg { color:var(--pos); flex:none; margin-top:1px; }
+  #wizModal .lnk[hidden] { display:none; }
+  #wizModal .impok { display:flex; gap:8px; align-items:flex-start; font-size:13px; background:color-mix(in srgb, var(--pos) 10%, var(--panel)); border:1px solid color-mix(in srgb, var(--pos) 35%, transparent); border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+  #wizModal .impok svg { color:var(--pos); flex:none; margin-top:2px; }
+  #wizModal .tit.warn { border-color:color-mix(in srgb, var(--warn) 55%, transparent); }
+  #wizModal .miss { margin:8px 0 0; font-size:12px; color:var(--act-t); }
+  #wizModal .lnk.imp { margin:0 0 6px; padding:6px 0; }
   #wizModal .lnk { display:inline-flex; gap:6px; align-items:center; color:var(--accent); font-weight:600; font-size:13px; background:none; border:0; font-family:inherit; cursor:pointer; padding:10px 0; margin-top:8px; }
   @media (max-width:720px) { .exb .btn { width:100%; justify-content:center; } #wizModal { align-items:stretch; } }
 </style>
@@ -4556,10 +4562,47 @@ function wizBuild(d0, w, today = todayIso()) {
   return d;
 }
 
+/** Tableau exporté par une banque (CSV) → { rows:[{ name, isin, qty, pru }] } ou { error } (logique pure, testée).
+    Séparateur ; tabulation ou , deviné ; ligne d'en-tête cherchée dans les 15 premières ; colonnes reconnues par leur nom. */
+function parseBankCsv(text) {
+  const lines = String(text || '').replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return { rows: [], error: 'fichier vide.' };
+  const top = lines.slice(0, 15).join('\n');
+  const sep = [';', '\t', ','].map(c => [c, top.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const split = l => { const out = []; let cur = '', q = false;
+    for (let i = 0; i < l.length; i++) { const c = l[i];
+      if (c === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (c === sep && !q) { out.push(cur.trim()); cur = ''; } else cur += c; }
+    out.push(cur.trim()); return out; };
+  const norm = h => h.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const COLS = { qty: /^(quantite|qte|qt|nombre|nb)\b/, pru: /(^pru\b|prix de revient|prix revient|prix moyen|cours moyen|cout moyen|^pam\b|^p r u\b)/,
+                 isin: /(isin|code valeur)/, name: /^(libelle|nom|valeur|titre|designation|instrument|produit|support|actif)/ };
+  let head = -1, idx = {};
+  for (let r = 0; r < Math.min(15, lines.length) && head < 0; r++) {
+    const h = split(lines[r]).map(norm), m = {};
+    for (const [k, re] of ['isin', 'qty', 'pru', 'name'].map(k => [k, COLS[k]])) { const j = h.findIndex((x, n) => re.test(x) && !Object.values(m).includes(n)); if (j >= 0) m[k] = j; }
+    if (m.qty != null && (m.name != null || m.isin != null)) { head = r; idx = m; }
+  }
+  if (head < 0) return { rows: [], error: 'colonnes « Quantité » et « Libellé » (ou « ISIN ») introuvables.' };
+  const num = v => { let t = String(v ?? '').replace(/[\s  €]/g, '').replace(/EUR$/i, '');
+    if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(',', '.');
+    return t === '' || isNaN(+t) ? null : +t; };
+  const rows = [];
+  for (const l of lines.slice(head + 1)) {
+    const c = split(l), qty = num(c[idx.qty]);
+    const isin = idx.isin != null ? (String(c[idx.isin] || '').toUpperCase().match(/[A-Z]{2}[A-Z0-9]{9}\d/) || [''])[0] : '';
+    const name = idx.name != null ? String(c[idx.name] || '').trim() : '';
+    if (!(qty > 0) || (!name && !isin)) continue;   // total, ligne vide ou espèces
+    const tk = name.match(/\(([A-Z0-9.\-]{1,12})\)\s*$/);   // « AIR LIQUIDE (AI) » : ticker entre parenthèses
+    rows.push({ name: tk ? name.slice(0, tk.index).trim() : name, ticker: tk ? tk[1] : '', isin, qty, pru: idx.pru != null ? num(c[idx.pru]) : null });
+  }
+  return rows.length ? { rows } : { rows: [], error: 'aucune ligne de titre trouvée.' };
+}
+
 const wizModal = document.getElementById('wizModal');
-const WIZ_STEPS = { q: ['Commencer', 0], restore: ['Restaurer mes données', 0], titres: ['Vos titres', 1], cash: ['Vos espèces', 2],
-                    more: ['Pour aller plus loin', 3], sum: ['Résumé', 0], dep: ['Premier versement', 0] };
-const WIZ_BACK = { titres: 'q', cash: 'titres', more: 'cash', sum: 'more', restore: 'q', dep: 'q' };
+// Version allégée (lolo, 16 déc.) : 2 étapes après la question ; date d'ouverture et total versé → Paramètres, plus tard
+const WIZ_STEPS = { q: ['Commencer', 0], restore: ['Restaurer mes données', 0], titres: ['Vos titres', 1], cash: ['Vos espèces', 2], dep: ['Premier versement', 0] };
+const WIZ_BACK = { titres: 'q', cash: 'titres', restore: 'q', dep: 'q' };
 const ETF_RE = /\b(ETF|MSCI|S&P|STOXX|Amundi|iShares|Lyxor|Easy)\b/i;
 let wiz = null, wizLastFocus = null;
 const wizNum = s => String(s ?? '').trim() === '' ? null : parseNum(s);
@@ -4567,7 +4610,7 @@ const isoOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
 
 function openWiz() {
   wizLastFocus = document.activeElement;
-  wiz = { step: 'q', titres: [], search: '', cash: '', openDate: '', paid: '', dep: { amount: '', date: todayIso() }, err: {} };
+  wiz = { step: 'q', titres: [], search: '', cash: '', imp: '', dep: { amount: '', date: todayIso() }, err: {} };
   wizModal.hidden = false; document.body.classList.add('noscroll');
   wizGo('q');
 }
@@ -4592,8 +4635,8 @@ const wizIn = (key, label, val, extra = '') => `<label>${label}<input data-k="${
 function renderWiz() {
   const [title, n] = WIZ_STEPS[wiz.step];
   document.getElementById('wizTitle').textContent = title;
-  document.getElementById('wizSub').textContent = n ? `Étape ${n} sur 3` : 'Pour commencer';
-  document.getElementById('wizSteps').innerHTML = n ? [1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('') : '';
+  document.getElementById('wizSub').textContent = n ? `Étape ${n} sur 2` : 'Pour commencer';
+  document.getElementById('wizSteps').innerHTML = n ? [1, 2].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('') : '';
   const opt = (w, ico, b, d) => `<button type="button" class="opt" data-w="${w}">${ico ? `<span class="oi">${wizSvg(ico)}</span>` : ''}<span><b>${b}</b><span class="d">${d}</span></span><span class="go">${wizSvg('chev', 16)}</span></button>`;
   const T = wiz.titres;
   const body = {
@@ -4603,35 +4646,58 @@ function renderWiz() {
     restore: () => `<p class="hint">Vos titres, espèces et tout l'historique reviennent d'un coup : l'assistant n'est plus nécessaire.</p>
       <div class="yn">${opt('file', 'file', 'Un fichier de sauvegarde', 'Le fichier .json exporté depuis Mon PEA (Paramètres → Exporter).')}${opt('sync', 'sync', 'Mon autre appareil', 'Avec le nom d\'espace et le mot de passe de la synchronisation.')}</div>
       <div class="acts"><button type="button" class="btn" data-w="back">Retour</button></div>`,
-    titres: () => `<p class="hint">Ouvrez l'appli de votre banque, rubrique « portefeuille » : pour chaque titre, recopiez la quantité et le PRU (parfois appelé « prix de revient »).</p>
-      ${T.map((t, i) => `<div class="tit" data-i="${i}"><div class="nm"><span>${esc(t.fiche.name || t.fiche.isin || 'Nouveau titre')}${t.fiche.ticker && !t.needTicker ? `<small>${esc(t.fiche.ticker)}</small>` : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Retirer ${esc(t.fiche.name || 'ce titre')}">${wizSvg('x', 14)}</button></div>
+    titres: () => `${wiz.imp ? `<div class="impok">${wizSvg('check', 16)}<span>${wiz.imp}</span></div>` : `<button type="button" class="lnk imp" data-w="csv">${wizSvg('file', 15)}Importer un tableau (CSV)</button>`}<input type="file" id="wizCsv" accept=".csv,.txt,text/csv" hidden><p class="hint">Ouvrez l'appli de votre banque, rubrique « portefeuille » : pour chaque titre, recopiez la quantité et le PRU (parfois appelé « prix de revient »).</p>
+      ${T.map((t, i) => `<div class="tit${t.miss ? ' warn' : ''}" data-i="${i}"><div class="nm"><span>${esc(t.fiche.name || t.fiche.isin || 'Nouveau titre')}${t.fiche.ticker && !t.needTicker ? `<small>${esc(t.fiche.ticker)}</small>` : ''}</span><button type="button" class="rm" data-rm="${i}" aria-label="Retirer ${esc(t.fiche.name || 'ce titre')}">${wizSvg('x', 14)}</button></div>
         ${t.needTicker ? `<label style="margin-bottom:10px">Code du titre (ticker, ex. AI pour Air Liquide)<input data-t="ticker" value="${esc(t.fiche.ticker)}" autocapitalize="characters"${wiz.err['t' + i + 'ticker'] ? ' class="bad"' : ''}></label>` : ''}
         <div class="g2"><label>Quantité<input data-t="qty" inputmode="decimal" value="${esc(t.qty)}"${wiz.err['t' + i + 'qty'] ? ' class="bad"' : ''}></label><label>PRU (€)<input data-t="pru" inputmode="decimal" value="${esc(t.pru)}"${wiz.err['t' + i + 'pru'] ? ' class="bad"' : ''}></label></div>
-        ${['ticker', 'qty', 'pru'].map(k => wizErr('t' + i + k)).join('')}</div>`).join('')}
+        ${t.miss && !(parseNum(t.pru) > 0) ? `<p class="miss">${t.miss}</p>` : ''}${['ticker', 'qty', 'pru'].map(k => wizErr('t' + i + k)).join('')}</div>`).join('')}
       <input class="search" data-k="search" list="wizCat" value="${esc(wiz.search)}" placeholder="Nom ou ISIN ${T.length ? 'd\'un autre titre' : 'd\'un titre'}…" aria-label="Nom ou ISIN du titre à ajouter">
       <datalist id="wizCat">${sampleData().instruments.map(i => `<option value="${esc(i.name)}"></option>`).join('')}</datalist>
       <button type="button" class="add" data-w="add">＋ Ajouter un titre</button>${wizErr('titres')}${wizActs('Suivant')}`,
     cash: () => `<p class="q">Combien d'espèces sur votre PEA ?</p><p class="hint">Le solde « liquidités » ou « espèces » affiché par votre banque. Mettez 0 s'il n'y en a pas.</p>
-      ${wizIn('cash', 'Espèces disponibles (€)', wiz.cash, 'inputmode="decimal" placeholder="0"')}${wizActs('Suivant')}`,
-    more: () => `<p class="hint">Facultatif : ces deux informations servent au compteur des 5 ans et à la barre du plafond. Vous pourrez les ajouter plus tard dans Paramètres.</p>
-      ${wizIn('openDate', 'Date d\'ouverture du PEA', wiz.openDate, `type="date" max="${todayIso()}"`)}${wizIn('paid', 'Total déjà versé (€)', wiz.paid, 'inputmode="decimal" placeholder="ex. 33 000"')}
-      ${wizActs('Voir le résumé')}<button type="button" class="sk" data-w="skip">Passer cette étape</button>`,
-    sum: () => { const inv = T.reduce((s, t) => s + parseNum(t.qty) * parseNum(t.pru), 0);
-      return `<div class="sum"><div><span>Titres</span><b>${T.length}</b></div><div><span>Montant investi (quantité × PRU)</span><b>${fmtEur(inv)}</b></div><div><span>Espèces</span><b>${fmtEur(wizNum(wiz.cash) || 0)}</b></div>${wiz.paid !== '' ? `<div><span>Total versé</span><b>${fmtEur(wizNum(wiz.paid))}</b></div>` : ''}${wiz.openDate ? `<div><span>Ouvert le</span><b>${fmtDate(wiz.openDate)}</b></div>` : ''}</div>
-      <p class="ok">${wizSvg('check', 16)}Les cours du jour s'afficheront automatiquement. Vous pourrez modifier chaque titre depuis Positions.</p>${wizActs('Terminer')}`; },
+      ${wizIn('cash', 'Espèces disponibles (€)', wiz.cash, 'inputmode="decimal" placeholder="0"')}
+      <p class="ok">${wizSvg('check', 16)}Les cours du jour s'afficheront automatiquement. Date d'ouverture et total versé : à régler plus tard dans Paramètres, si vous le souhaitez.</p>${wizActs('Terminer')}`,
     dep: () => `<p class="q">Combien avez-vous versé sur votre PEA ?</p><p class="hint">L'argent viré de votre compte courant vers le PEA. Vous ajouterez vos achats ensuite.</p>
       <div class="g2"><div>${wizIn('depAmount', 'Montant (€)', wiz.dep.amount, 'inputmode="decimal" placeholder="ex. 1 000"')}</div><div>${wizIn('depDate', 'Date', wiz.dep.date, `type="date" max="${todayIso()}"`)}</div></div>${wizActs('Enregistrer')}`,
   }[wiz.step];
   document.getElementById('wizBody').innerHTML = body();
 }
 
+const wizNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Titre du catalogue (exemple) par ISIN, ticker ou nom */
+function wizCat(q) {
+  const k = String(q || '').trim().toUpperCase(), C = sampleData().instruments;
+  if (!k) return null;
+  return C.find(i => i.isin === k || i.ticker === k || wizNorm(i.name) === wizNorm(q)) || (k.length > 2 ? C.find(i => wizNorm(i.name).includes(wizNorm(q))) : null);
+}
+/** Import d'un tableau de la banque : remplace la liste ; ISIN inconnus demandés au Worker, sinon ticker à saisir */
+async function wizCsv(file) {
+  const r = parseBankCsv(await file.text());
+  if (!wiz) return;
+  if (r.error) { wiz.err = { titres: 'Import impossible : ' + r.error + ' Saisissez vos titres à la main.' }; return renderWiz(); }
+  wiz.titres = r.rows.map(x => {
+    const c = wizCat(x.isin) || wizCat(x.ticker) || wizCat(x.name);
+    const fiche = c ? { ticker: c.ticker, name: c.name, isin: c.isin, type: c.type, sector: c.sector, geo: c.geo }
+                    : { ticker: x.ticker, name: x.name, isin: x.isin, type: ETF_RE.test(x.name) ? 'ETF' : 'Action' };
+    return { fiche, qty: numStr(x.qty), pru: x.pru > 0 ? numStr(x.pru) : '', needTicker: !fiche.ticker, miss: x.pru > 0 ? '' : 'PRU absent du fichier : à compléter.' };
+  });
+  const n = wiz.titres.length;
+  wiz.imp = `<b>${n} titre${n > 1 ? 's' : ''} importé${n > 1 ? 's' : ''}</b> depuis ${esc(file.name)}. Vérifiez la quantité et le PRU de chacun.`;
+  wiz.err = {}; renderWiz();
+  if (TEST_MODE) return;
+  for (const t of wiz.titres.filter(t => t.needTicker && t.fiche.isin)) {   // un à la fois : le Worker limite les appels
+    let f = null;
+    try { const res = await fetch(`${workerUrl()}/isin?c=${encodeURIComponent(t.fiche.isin)}`, { cache: 'no-store' }); if (res.ok) f = ficheFromWorker(await res.json()); } catch (e) {}
+    if (!wiz || !wiz.titres.includes(t)) return;
+    if (f && !wiz.titres.some(u => u.fiche.ticker === f.ticker)) { t.fiche = { ...f, name: t.fiche.name || f.name }; t.needTicker = false; if (wiz.step === 'titres') renderWiz(); }
+  }
+}
+
 /** Ajoute le titre tapé : catalogue (nom, ticker ou ISIN), sinon Worker pour un ISIN, sinon saisie du ticker à la main */
 async function wizAdd() {
   const q = wiz.search.trim(), k = q.toUpperCase();
   if (!q) { wiz.err = { titres: 'Tapez le nom ou l\'ISIN du titre.' }; renderWiz(); return wizModal.querySelector('.search').focus(); }
-  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const cat = sampleData().instruments.find(i => i.isin === k || i.ticker === k || norm(i.name) === norm(q))
-           || sampleData().instruments.find(i => norm(i.name).includes(norm(q)));
+  const cat = wizCat(q);
   let fiche = cat ? { ticker: cat.ticker, name: cat.name, isin: cat.isin, type: cat.type, sector: cat.sector, geo: cat.geo } : null;
   if (!fiche && ISIN_RE.test(k)) {
     if (!TEST_MODE) {
@@ -4668,10 +4734,6 @@ function wizCheck() {
     });
   }
   if (wiz.step === 'cash' && wiz.cash !== '' && !(parseNum(wiz.cash) >= 0)) e.cash = 'Montant positif ou nul.';
-  if (wiz.step === 'more') {
-    if (wiz.openDate && (!isoOk(wiz.openDate) || wiz.openDate > todayIso())) e.openDate = 'Date invalide.';
-    if (wiz.paid !== '' && !(parseNum(wiz.paid) >= 0)) e.paid = 'Montant positif ou nul.';
-  }
   if (wiz.step === 'dep') {
     if (!(parseNum(wiz.dep.amount) > 0)) e.depAmount = 'Montant supérieur à 0.';
     if (!isoOk(wiz.dep.date) || wiz.dep.date > todayIso()) e.depDate = 'Date invalide.';
@@ -4682,7 +4744,7 @@ function wizCheck() {
 }
 function wizFinish() {
   const w = { titres: wiz.titres.map(t => ({ fiche: t.fiche, qty: parseNum(t.qty), pru: parseNum(t.pru) })),
-              cash: wizNum(wiz.cash) || 0, openDate: wiz.openDate || null, paid: wizNum(wiz.paid) };
+              cash: wizNum(wiz.cash) || 0, openDate: null, paid: null };
   const d = wizBuild(data, w);
   closeWiz(false);
   replaceData(d);
@@ -4698,6 +4760,10 @@ function wizDeposit() {
   toast('Versement enregistré. Ajoutez vos achats depuis l\'onglet Opération.');
 }
 
+wizModal.addEventListener('change', e => {
+  if (e.target.id !== 'wizCsv' || !e.target.files[0] || !wiz) return;
+  wizCsv(e.target.files[0]); e.target.value = '';
+});
 wizModal.addEventListener('input', e => {
   if (!wiz) return;
   const t = e.target, i = t.closest('.tit') ? +t.closest('.tit').dataset.i : -1;
@@ -4727,6 +4793,7 @@ wizModal.addEventListener('click', e => {
   if (a === 'no') return wizGo('dep');
   if (a === 'restore') return wizGo('restore');
   if (a === 'add') return wizAdd();
+  if (a === 'csv') return document.getElementById('wizCsv').click();
   if (a === 'file') { closeWiz(false); return document.getElementById('fileImport').click(); }
   if (a === 'sync') {
     closeWiz(false); openSettings();
@@ -4735,13 +4802,10 @@ wizModal.addEventListener('click', e => {
     const f = box.querySelector('input'); if (f) f.focus();
     return;
   }
-  if (a === 'skip') { wiz.openDate = ''; wiz.paid = ''; return wizGo('sum'); }
   if (a === 'next') {
     if (!wizCheck()) return;
     if (s === 'titres') return wizGo('cash');
-    if (s === 'cash') return wizGo('more');
-    if (s === 'more') return wizGo('sum');
-    if (s === 'sum') return wizFinish();
+    if (s === 'cash') return wizFinish();
     if (s === 'dep') return wizDeposit();
   }
 });
@@ -5668,6 +5732,14 @@ function runTests() {
     const p = computePortfolio(wizBuild(emptyData(), w, '2026-12-16'));
     return all(expect('versé', p.totals.deposited, 2000), expect('espèces', p.totals.cash, 0), expect('investi', p.positions[0].qty * p.positions[0].pru, 1500));
   });
+  test('Import CSV de banque : séparateur, en-tête décalé, virgules françaises, lignes total ignorées', () => {
+    const a = parseBankCsv('Mon portefeuille\n\nLibellé;Code ISIN;Quantité;Prix de revient;Cours\n"AIR LIQUIDE";FR0000120073;25;158,10;171,40\nAMUNDI MSCI WORLD;LU1681043599;20;1 451,90 €;548,30\nTotal;;;;\n');
+    const b = parseBankCsv('name,isin,qty\nfoo,,1\n'), c = parseBankCsv('Valeur\tQté\tPRU\nLVMH\t6\t\n');
+    const d = parseBankCsv('Libellé;Cours;Var/Veille;Qté;PRU / Achat;Valorisation\nActions Euronext;;;;;\nSCHNEIDER ELECTRIC (SU);244,50 €;+1,2 %;2;220,10 €;489,00 €\n');
+    return all(a.rows.length === 2 ? true : 'lignes : ' + a.rows.length, expect('PRU', a.rows[1].pru, 1451.9), a.rows[0].isin === 'FR0000120073' ? true : 'isin',
+               b.error ? true : 'en-tête anglais accepté', c.rows.length === 1 && c.rows[0].pru === null ? true : 'tabulation / PRU absent',
+               d.rows.length === 1 && d.rows[0].ticker === 'SU' && d.rows[0].name === 'SCHNEIDER ELECTRIC' && d.rows[0].pru === 220.1 ? true : 'format portefeuille en ligne : ' + JSON.stringify(d.rows));
+  });
   test('Mode exemple : jamais envoyé par la synchro, accueil et bandeau présents', () => {
     const was = data.settings.sample; data.settings.sample = true;
     const ok = syncPush(true).then(m => m === '');
@@ -5697,7 +5769,7 @@ const u8b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s 
 const b64u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 /** Nom d'espace saisi → nom normalisé (minuscules, tirets), '' si invalide */
 function syncName(raw) {
-  const n = String(raw ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s_]+/g, '-');
+  const n = String(raw ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_]+/g, '-');
   return /^[a-z0-9][a-z0-9-]{2,31}$/.test(n) ? n : '';
 }
 async function sha256hex(str) {
