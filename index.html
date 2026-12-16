@@ -1051,6 +1051,7 @@
   #wizInline .menu button:hover, #wizInline .menu button:focus-visible { background:var(--hover); }
   #wizInline .menu svg { color:var(--accent); flex:none; margin-top:2px; }
   #wizInline .menu b { display:block; font-size:14px; } #wizInline .menu small { color:var(--muted); font-size:12px; }
+  #wizInline .wback { color:var(--muted); font:inherit; font-size:13.5px; background:none; border:0; padding:8px 0; margin:-4px 0 0; cursor:pointer; }
   #wizInline .sec { border-top:1px solid var(--border); margin-top:18px; }
   #wizInline .save { width:100%; justify-content:center; min-height:46px; margin-top:16px; }
   #wizInline .vide { display:block; margin:10px auto 0; color:var(--muted); font:inherit; font-size:13px; text-decoration:underline; background:none; border:0; padding:8px; cursor:pointer; }
@@ -4654,7 +4655,7 @@ const wizIn = (key, label, val, extra = '') => `<label>${label}<input data-k="${
 /** Saisie du portefeuille, dans l'onglet Positions */
 function wizPfHtml() {
   const T = wiz.titres, item = (w, ico, b, d) => `<button type="button" role="menuitem" data-w="${w}">${wizSvg(ico, 16)}<span><b>${b}</b><small>${d}</small></span></button>`;
-  return `<div id="wizInline"><div class="hd"><h2>Mon portefeuille</h2><span class="ir"><button type="button" class="imr" data-w="menu" aria-haspopup="menu" aria-expanded="${wiz.menu}">${wizSvg('file', 15)}Importer / Restaurer</button>
+  return `<div id="wizInline"><button type="button" class="wback" data-w="home">‹ Retour</button><div class="hd"><h2>Mon portefeuille</h2><span class="ir"><button type="button" class="imr" data-w="menu" aria-haspopup="menu" aria-expanded="${wiz.menu}">${wizSvg('file', 15)}Importer / Restaurer</button>
       ${wiz.menu ? `<div class="menu" role="menu">${item('csv', 'file', 'Fichier de ma banque', 'Tableau CSV exporté du site de la banque')}${item('file', 'restore', 'Sauvegarde Mon PEA', 'Fichier .json (Paramètres → Exporter)')}${item('sync', 'sync', 'Mon autre appareil', 'Avec la synchronisation')}</div>` : ''}</span></div>
     <input type="file" id="wizCsv" accept=".csv,.txt,text/csv" hidden>
     ${wiz.imp ? `<div class="impok">${wizSvg('check', 16)}<span>${wiz.imp}</span></div>` : ''}<p class="hint">Recopiez vos titres depuis l'appli de votre banque : quantité et PRU (parfois appelé « prix de revient »).</p>
@@ -4820,6 +4821,10 @@ function wizOnClick(e) {
     return;
   }
   if (a === 'no') return openDeposit();
+  if (a === 'home') {
+    if ((wiz.titres.length || wiz.cash) && !confirm('Revenir à l\'accueil ?\n\nCe que vous avez saisi sera perdu.')) return;
+    wiz = null; renderOverview(); window.scrollTo(0, 0); return;
+  }
   if (a === 'back') return closeDeposit();
   if (a === 'save' && wizCheck()) return wizFinish();
   if (a === 'dep' && wizCheck()) return wizDeposit();
