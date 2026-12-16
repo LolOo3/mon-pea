@@ -1277,7 +1277,7 @@ tabsEl.innerHTML = TABS.map(t =>
   `<button class="tab" role="tab" id="tab-${t.id}" aria-controls="panel-${t.id}" aria-selected="false" tabindex="-1">${t.label}</button>`).join('');
 panelsEl.innerHTML = TABS.map(t => `
   <section class="tabpanel" role="tabpanel" id="panel-${t.id}" aria-labelledby="tab-${t.id}" hidden>
-    <div id="view-${t.id}"></div>
+    ${t.id === 'operation' ? '<div id="view-wiz" hidden></div>' : ''}<div id="view-${t.id}"></div>
   </section>`).join('');
 
 function showTab(id, focus = false) {
@@ -2605,7 +2605,7 @@ function renderOverview() {
   const chart = '<div id="evoSlot"></div>';
   if (!P.positions.length) {
     const fresh = !data.journal.length;
-    el.innerHTML = fresh ? (wiz && wiz.titres ? wizPfHtml() : welcomeHtml()) : `${chart}<div class="panel empty welcome"><p>Aucune position ouverte pour l'instant.</p><button class="btn primary" data-newbuy="1">＋ Saisir un achat</button></div>${closedHtml()}`;
+    el.innerHTML = fresh ? welcomeHtml() : `${chart}<div class="panel empty welcome"><p>Aucune position ouverte pour l'instant.</p><button class="btn primary" data-newbuy="1">＋ Saisir un achat</button></div>${closedHtml()}`;
     renderEvo();
     return;
   }
@@ -4622,17 +4622,20 @@ function parseBankCsv(text) {
 
 const wizModal = document.getElementById('wizModal');
 /* « Commencer » (validé par lolo le 16 déc., maquettes/commencer-positions/v2) : la saisie du portefeuille s'affiche
-   directement dans l'onglet Positions (titres qté + PRU, espèces), avec « Importer / Restaurer » à droite du titre.
+   directement dans l'onglet Opération (à la place du formulaire, #view-wiz) (titres qté + PRU, espèces), avec « Importer / Restaurer » à droite du titre.
    Seul le premier versement (« Mon PEA est vide ») passe par une petite fenêtre. */
 const ETF_RE = /\b(ETF|MSCI|S&P|STOXX|Amundi|iShares|Lyxor|Easy)\b/i;
 let wiz = null, wizLastFocus = null;
 const wizNum = s => String(s ?? '').trim() === '' ? null : parseNum(s);
 const isoOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(Date.parse(s));
-const wizRoot = () => wiz && wiz.inline ? document.getElementById('view-overview') : wizModal;
+const wizView = document.getElementById('view-wiz');
+const wizRoot = () => wiz && wiz.inline ? wizView : wizModal;
+/** Rend le formulaire d'opération habituel à l'onglet Opération */
+function wizHide() { wizView.hidden = true; wizView.innerHTML = ''; document.getElementById('view-operation').hidden = false; }
 
 function openWiz() {
   wiz = { inline: true, titres: [], search: '', cash: '', imp: '', menu: false, dep: { amount: '', date: todayIso() }, err: {} };
-  showTab('overview'); renderOverview(); window.scrollTo(0, 0);
+  showTab('operation'); renderWiz(); window.scrollTo(0, 0);
   wizRoot().querySelector('.search')?.focus();
 }
 /** Fenêtre « Premier versement » (ouverte depuis la saisie du portefeuille) */
@@ -4673,7 +4676,7 @@ function wizPfHtml() {
     <button type="button" class="vide" data-w="no">Mon PEA est vide : faire un premier versement</button></div>`;
 }
 function renderWiz() {
-  if (wiz.inline) return renderOverview();
+  if (wiz.inline) { wizView.innerHTML = wizPfHtml(); wizView.hidden = false; document.getElementById('view-operation').hidden = true; return; }
   document.getElementById('wizTitle').textContent = 'Premier versement';
   document.getElementById('wizSub').textContent = 'Pour commencer';
   document.getElementById('wizSteps').innerHTML = '';
@@ -4763,7 +4766,7 @@ function wizFinish() {
   const w = { titres: wiz.titres.map(t => ({ fiche: t.fiche, qty: parseNum(t.qty), pru: parseNum(t.pru) })),
               cash: wizNum(wiz.cash) || 0, openDate: null, paid: null };
   const d = wizBuild(data, w);
-  wiz = null;
+  wiz = null; wizHide();
   replaceData(d);
   showTab('overview'); window.scrollTo(0, 0);
   toast(`Portefeuille enregistré : ${w.titres.length} titre${w.titres.length > 1 ? 's' : ''}.`);
@@ -4771,7 +4774,7 @@ function wizFinish() {
 }
 function wizDeposit() {
   const op = makeOp('versement', { date: wiz.dep.date, amount: wiz.dep.amount });
-  wiz = null; wizModal.hidden = true;
+  wiz = null; wizHide(); wizModal.hidden = true;
   if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('noscroll');
   update(d => { d.journal.push(op); });
   showTab('overview'); window.scrollTo(0, 0);
@@ -4823,13 +4826,13 @@ function wizOnClick(e) {
   if (a === 'no') return openDeposit();
   if (a === 'home') {
     if ((wiz.titres.length || wiz.cash) && !confirm('Revenir à l\'accueil ?\n\nCe que vous avez saisi sera perdu.')) return;
-    wiz = null; renderOverview(); window.scrollTo(0, 0); return;
+    wiz = null; wizHide(); showTab('overview'); window.scrollTo(0, 0); return;
   }
   if (a === 'back') return closeDeposit();
   if (a === 'save' && wizCheck()) return wizFinish();
   if (a === 'dep' && wizCheck()) return wizDeposit();
 }
-for (const el of [wizModal, document.getElementById('view-overview')]) {
+for (const el of [wizModal, wizView]) {
   el.addEventListener('change', wizOnChange);
   el.addEventListener('input', wizOnInput);
   el.addEventListener('keydown', wizOnKey);
