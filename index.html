@@ -877,6 +877,52 @@
     .tabswrap { position:sticky; }   /* barre d'onglets fixée en haut pendant le défilement (validé par lolo) */
     .lnhide, .linkbtn { padding-block:12px; margin-block:-12px; }   /* liens texte : zone agrandie sans décaler la mise en page */
   }
+  /* ===== Onglet PRU : simulateur (maquette maquettes/simulateur-pru/, validée le 16 déc. 2026) ===== */
+  .prupanel { padding:4px 16px 16px; margin-bottom:16px; }
+  .prupanel h3 { margin:12px 0 10px; font-size:15px; } .prupanel h3 .sub { font-weight:400; margin-left:6px; }
+  .prumode { margin:0 0 14px; }
+  .pruwrap { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px 24px; align-items:start; }
+  .prusrc { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+  .prusrc .prusel { margin:0; width:min(100%, 280px); }
+  .prusmall { display:flex; flex-wrap:wrap; gap:10px 12px; margin-top:12px; }
+  .prusmall .field, .prurow .field { margin:0; width:118px; }
+  .prurows { margin-top:14px; display:flex; flex-direction:column; gap:8px; }
+  .prurow { display:flex; gap:10px; align-items:end; }
+  .prurow .x { border:0; background:none; color:var(--muted); font-size:18px; width:28px; height:38px; cursor:pointer; border-radius:10px; }
+  .prurow .x:hover { color:var(--danger); background:var(--hover); }
+  .prurows.buys .prurow + .prurow .field > span { display:none; }
+  .pruadd { margin-top:8px; }
+  .prunote { margin:10px 0 0; }
+  .prures { background:var(--bg); border-radius:14px; padding:14px 16px; }
+  .prures .hero .sub { display:block; } .prures .hero b { display:block; font-size:24px; font-weight:700; color:var(--accent); line-height:1.25; }
+  .prures dl { display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin:12px 0 0; padding-top:10px; border-top:1px solid var(--border); font-size:13px; }
+  .prures dt { color:var(--muted); } .prures dd { margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .prures dd.fee { color:var(--act-t); }
+  .prures .msg { margin:0; color:var(--muted); font-size:13px; }
+  .pruact { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; margin-top:12px; }
+  .pruact .btn { padding:7px 12px; font-size:13px; } .pruact .linkbtn.danger { order:3; flex-basis:100%; text-align:right; font-size:12.5px; }
+  .sims { padding:0; overflow:hidden; margin-bottom:16px; }
+  .sims h3 { margin:0; padding:12px 16px 8px; font-size:15px; display:flex; align-items:center; justify-content:space-between; }
+  .simrow { display:grid; grid-template-columns:minmax(0,1.6fr) repeat(3, minmax(0,1fr)) 18px; gap:2px 14px; align-items:center; padding:8px 16px; border-top:1px solid var(--border); cursor:pointer; font-size:13px; }
+  .simrow:nth-child(even) { background:var(--zebra); } .simrow:hover { background:var(--rowhover); }
+  .simrow.on { box-shadow:inset 3px 0 0 var(--accent); }
+  .simrow .nm { display:flex; gap:8px; align-items:center; min-width:0; } .simrow .nm b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .simrow .c { text-align:right; font-variant-numeric:tabular-nums; } .simrow .c .sub { margin-right:6px; }
+  .simrow .go { color:var(--muted); justify-self:end; }
+  .tag.mode { font-size:11px; padding:1px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-weight:600; white-space:nowrap; }
+  .tag.mode.v { background:var(--t2); color:var(--act-t); }
+  .feerow { display:flex; gap:10px; } .feerow .field { flex:1; margin-bottom:0; }
+  @media (max-width:900px) { .pruwrap { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:720px) {
+    .prupanel { padding:4px 12px 14px; }
+    .prumode { padding:2px; } .prumode button { min-height:32px; padding:4px 14px; font-size:13px; }
+    .prusrc .prusel { width:100%; }
+    .prusmall .field, .prurow .field { width:auto; flex:1 1 0; min-width:0; }
+    .pruact .btn { flex:1; justify-content:center; text-align:center; }
+    .simrow { grid-template-columns:repeat(3, minmax(0,1fr)); padding:10px 14px; }
+    .simrow .nm { grid-column:1 / -1; } .simrow .nm .sub { margin-left:auto; }
+    .simrow .c { text-align:left; } .simrow .c .sub { display:block; } .simrow .go { display:none; }
+  }
 </style>
 </head>
 <body>
@@ -969,6 +1015,17 @@
         </select>
         <small class="hint">Les ventes et les versements (DCA…) créditent les espèces. À chaque achat, tu choisis de payer avec (jamais sous 0 €) ou non. Un achat n'est jamais bloqué.</small>
       </label>
+      <div class="field">Frais de courtage par ordre
+        <div class="feerow">
+          <label class="field"><span class="sub">Fixe (€)</span><input type="text" inputmode="decimal" id="setFeeFixed" placeholder="0"></label>
+          <label class="field"><span class="sub">% du montant</span><input type="text" inputmode="decimal" id="setFeePct" placeholder="0"></label>
+        </div>
+        <small class="hint">Utilisés par le simulateur PRU (onglet PRU).</small>
+      </div>
+      <label class="field">Prélèvements sociaux (%)
+        <input type="text" inputmode="decimal" id="setPsRate" placeholder="18,6">
+        <small class="hint">PEA de plus de 5 ans : 18,6 % en 2026, sur le gain, au retrait. Utilisé par le simulateur PRU.</small>
+      </label>
     </section>
     <section>
       <h3>Cours réels — Google Sheets</h3>
@@ -1020,6 +1077,7 @@ const saveUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); }
 const TABS = [
   { id:'market', label:'Info marché' },
   { id:'overview', label:'Positions' },
+  { id:'pru', label:'PRU' },
   { id:'operation', label:'Opération' },
   // Espèces : pas d'onglet, fenêtre ouverte depuis la carte « Espèces disponibles » (#cashModal). Dividendes : visibles dans chaque ligne.
   { id:'savings', label:'Autres épargnes' },
@@ -1313,11 +1371,12 @@ const agree = (type, word) => word + (type === 'vente' || type === 'solde' ? 'e'
 function emptyData() {
   return {
     version: DATA_VERSION,
-    settings: { openDate: null, ceiling: 150000, sheetUrl: '', lastFetch: null, lastExport: null },
+    settings: { openDate: null, ceiling: 150000, sheetUrl: '', lastFetch: null, lastExport: null, feeFixed: 0, feePct: 0, psRate: 18.6 },
     instruments: [],   // { ticker, isin, name, type, sector, geo, targetWeight, divPerShare, price, dayPct, priceDate }
     journal: [],       // { id, date, type, ticker, qty, price, amount, fees, note }
     savings: [],       // autres épargnes : { id, name, institution, type, balance, rate, date, note }
     dca: { params: null }, // réglages du simulateur DCA (null = valeurs par défaut)
+    pruSims: [],       // simulations PRU enregistrées : { id, name, at, in (champs), sum (résumé affiché) }
     history: [],       // réservé (non utilisé : les cours passés sont dans pea_v3_hist)
   };
 }
@@ -1653,7 +1712,7 @@ document.getElementById('banner').addEventListener('click', e => {
 function refreshAll() {
   P = computePortfolio(data);
   // Chaque bloc est dessiné à part : une erreur dans l'un n'empêche pas l'affichage des autres
-  for (const fn of [renderKpis, renderHeaderInfo, renderWarnings, renderOverview, renderCash, renderSavings, renderAnalysis, renderDca, renderOpForm, renderLine, renderSettings]) {
+  for (const fn of [renderKpis, renderHeaderInfo, renderWarnings, renderOverview, renderCash, renderSavings, renderAnalysis, renderDca, renderPru, renderOpForm, renderLine, renderSettings]) {
     try { fn(); } catch (e) { console.error(`Affichage (${fn.name}) :`, e); }
   }
 }
@@ -3974,6 +4033,10 @@ function renderSettings() {
   const auto = effectiveOpenDate({ ...data, settings: { ...data.settings, openDate: null } }).date;
   document.getElementById('setOpenDateHint').textContent = auto ? `Vide : date du premier versement (${fmtDate(auto)}).` : 'Vide : date du premier versement.';
   document.getElementById('setCashMode').value = data.settings.cashMode === 'none' ? 'none' : 'cap';
+  for (const [id, k, d] of [['setFeeFixed', 'feeFixed', 0], ['setFeePct', 'feePct', 0], ['setPsRate', 'psRate', 18.6]]) {
+    const x = document.getElementById(id), v = data.settings[k];
+    if (document.activeElement !== x) x.value = numStr(Number.isFinite(+v) && v !== null ? +v : d);
+  }
   const su = document.getElementById('setSheetUrl');
   if (document.activeElement !== su) su.value = data.settings.sheetUrl || '';
   renderSheetStatus();
@@ -3988,6 +4051,14 @@ document.getElementById('setCashMode').addEventListener('change', e => {
   update(d => { d.settings.cashMode = e.target.value; delete d.settings.autoTopUp; });
   toast(e.target.value === 'none' ? 'Les achats ne touchent plus aux espèces' : 'Les achats utilisent les espèces, sans passer sous 0 €');
 });
+for (const [id, k, label, max] of [['setFeeFixed', 'feeFixed', 'Frais fixes', 1000], ['setFeePct', 'feePct', 'Frais en %', 20], ['setPsRate', 'psRate', 'Prélèvements sociaux', 100]]) {
+  document.getElementById(id).addEventListener('change', e => {
+    const v = e.target.value.trim() === '' ? 0 : parseNum(e.target.value);
+    if (!(v >= 0 && v <= max)) { toast(`${label} : nombre entre 0 et ${max} attendu`); renderSettings(); return; }
+    update(d => { d.settings[k] = v; });
+    toast(`${label} : ${k === 'feeFixed' ? fmtEur(v) : nf(v, k === 'psRate' ? 1 : 2) + ' %'}`);
+  });
+}
 document.getElementById('setCeiling').addEventListener('change', e => {
   const v = parseNum(e.target.value);
   if (!(v > 0)) { toast('Plafond invalide : montant supérieur à 0 attendu'); renderSettings(); return; }
@@ -4070,6 +4141,225 @@ document.getElementById('btnSample').addEventListener('click', () => {
 /* =====================================================================
    Contrôle des calculs — ouvrir mon-pea.html?test
    ===================================================================== */
+/* =====================================================================
+   Onglet PRU : simulateur (acheter → nouveau PRU, PRU cible → parts à acheter, vendre → gain)
+   Maquette validée : maquettes/simulateur-pru/. Frais par ordre et taux des prélèvements sociaux : Paramètres.
+   ===================================================================== */
+const PRU_MODES = { buy: 'Acheter', target: 'PRU cible', sell: 'Vendre' };
+/** Frais d'un ordre : fixe + % du montant (0 si montant nul) */
+const pruFee = (amount, f) => amount > 0 ? (f.fixed > 0 ? f.fixed : 0) + amount * (f.pct > 0 ? f.pct : 0) / 100 : 0;
+const pruFeeCfg = s => ({ fixed: +s.feeFixed || 0, pct: +s.feePct || 0 });
+
+/** Nouveau PRU après un ou plusieurs achats. base = { pru, qty } (PRU frais inclus) ; buys = [{ q, p }] */
+function pruBuy(base, buys, f) {
+  let cost = base.pru * base.qty, qty = base.qty, fees = 0, added = 0, bought = 0;
+  for (const b of buys) {
+    const fee = pruFee(b.q * b.p, f);
+    cost += b.q * b.p + fee; added += b.q * b.p + fee; fees += fee; qty += b.q; bought += b.q;
+  }
+  const pru = qty > 0 ? cost / qty : 0;
+  return { pru, pruNoFees: qty > 0 ? (cost - fees) / qty : 0, qty, bought, cost, added, fees, feePerShare: qty > 0 ? fees / qty : 0,
+           change: base.qty > 0 && base.pru > 0 ? (pru / base.pru - 1) * 100 : null };
+}
+
+/** Nombre de parts entières à acheter au prix p pour amener le PRU à target (frais inclus). { n, … } ou { error } */
+function pruTarget(base, target, p, f) {
+  const { pru, qty } = base, k = 1 + (f.pct > 0 ? f.pct : 0) / 100, fx = f.fixed > 0 ? f.fixed : 0;
+  if (!(qty > 0)) return { error: 'Il faut une quantité détenue pour viser un PRU.' };
+  if (Math.abs(target - pru) < 0.005) return { error: 'Le PRU visé est déjà atteint.' };
+  const down = target < pru, unit = p * k;   // coût d'une part frais en % inclus
+  if (down ? unit >= target : unit <= target)
+    return { error: down ? `Impossible : pour faire baisser le PRU jusqu'à ${fmtEur(target)}, il faut acheter moins cher que ${fmtEur(target)} (frais compris).`
+                         : `Impossible : pour faire monter le PRU jusqu'à ${fmtEur(target)}, il faut acheter plus cher que ${fmtEur(target)} (frais compris).` };
+  let n = Math.max(1, Math.ceil(((target - pru) * qty - fx) / (unit - target) - 1e-9));
+  const ok = m => { const r = (pru * qty + m * p + pruFee(m * p, f)) / (qty + m); return down ? r <= target + 1e-9 : r >= target - 1e-9; };
+  while (n > 1 && ok(n - 1)) n--;
+  while (!ok(n) && n < 1e7) n++;
+  if (n >= 1e7) return { error: 'Objectif hors de portée.' };
+  const fee = pruFee(n * p, f), cost = pru * qty + n * p + fee;
+  return { n, amount: n * p + fee, fee, pru: cost / (qty + n), qty: qty + n };
+}
+
+/** Vente au prix p de q parts : gain (frais de vente déduits), prélèvements sociaux au taux ps % sur un gain positif */
+function pruSell(base, p, q, f, ps) {
+  const proceeds = p * q, fee = pruFee(proceeds, f), cost = base.pru * q, gross = proceeds - fee - cost;
+  const tax = gross > 0 ? gross * ps / 100 : 0, net = gross - tax;
+  return { proceeds, fee, cost, gross, tax, net, netPct: cost > 0 ? net / cost * 100 : null, back: proceeds - fee - tax };
+}
+
+let pruIn = null;   // texte des champs (garde la saisie en cours, même invalide)
+const pruNum = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
+function pruInFrom(ticker) {
+  const p = ticker ? P.positions.find(x => x.ticker === ticker && x.qty > 0) : null;
+  const price = p && p.price > 0 ? pruNum(p.price) : '';
+  return { src: p ? p.ticker : '', mode: pruIn ? pruIn.mode : (ui.pruMode in PRU_MODES ? ui.pruMode : 'buy'), simId: null,
+           pru: p ? pruNum(p.pru) : '', qty: p ? numStr(p.qty) : '', price,
+           buys: [{ q: '', p: price }], target: '', tprice: price, sprice: price, sqty: p ? numStr(p.qty) : '' };
+}
+
+/** Lecture des champs → erreurs par champ + résultat du mode choisi */
+function pruCompute(I, s) {
+  const e = {}, f = pruFeeCfg(s), ps = Number.isFinite(+s.psRate) ? +s.psRate : 18.6;
+  const num = (k, v, o = {}) => { const n = parseNum(v); if (v === '' || v == null) { if (o.req) e[k] = 'Obligatoire'; return NaN; }
+    if (!Number.isFinite(n) || n < 0 || (o.pos && n === 0)) { e[k] = o.pos ? 'Nombre > 0' : 'Nombre ≥ 0'; return NaN; } return n; };
+  const qty = num('qty', I.qty) || 0, pru = num('pru', I.pru, { req: qty > 0 }) || 0, base = { pru, qty };
+  num('price', I.price);
+  let res = null, msg = '';
+  if (I.mode === 'buy') {
+    const buys = [];
+    I.buys.forEach((b, i) => { const q = num('bq' + i, b.q, { pos: true }), p = num('bp' + i, b.p, { req: b.q !== '' });
+      if (q > 0 && p >= 0) buys.push({ q, p }); });
+    if (!buys.length) msg = 'Indique une quantité et un prix d\'achat.';
+    else if (!Object.keys(e).length) res = pruBuy(base, buys, f);
+  } else if (I.mode === 'target') {
+    const t = num('target', I.target, { pos: true }), p = num('tprice', I.tprice, { pos: true });
+    if (I.target === '' || I.tprice === '') msg = 'Indique le PRU visé et le prix d\'achat.';
+    else if (!Object.keys(e).length) { res = pruTarget(base, t, p, f); if (res.error) { msg = res.error; res = null; } }
+  } else {
+    const p = num('sprice', I.sprice, { pos: true }), q = num('sqty', I.sqty, { pos: true });
+    if (q > qty) e.sqty = `Max ${fmtQty(qty)}`;
+    if (I.sprice === '' || I.sqty === '') msg = 'Indique le prix de vente et la quantité.';
+    else if (!Object.keys(e).length) res = { ...pruSell(base, p, q, f, ps), q };
+  }
+  if (Object.keys(e).length) msg = 'Corrige les champs en rouge.';
+  return { e, res, msg, base, ps, f };
+}
+
+/** Résumé pour la liste des simulations : { lab, main, cls, qty, amount } */
+function pruSummary(mode, r) {
+  if (mode === 'buy') return { lab: 'PRU', main: fmtEur(r.pru), cls: '', qty: `${fmtQty(r.bought)} part${r.bought > 1 ? 's' : ''}`, amount: fmtEur(r.added) };
+  if (mode === 'target') return { lab: 'PRU', main: fmtEur(r.pru), cls: '', qty: `${fmtQty(r.n)} part${r.n > 1 ? 's' : ''}`, amount: fmtEur(r.amount) };
+  return { lab: 'Gain', main: fmtSEur(r.net), cls: clsOf(r.net), qty: `${fmtQty(r.q)} part${r.q > 1 ? 's' : ''}`, amount: fmtEur(r.back) };
+}
+
+function pruResHtml(C, mode) {
+  if (!C.res) return `<p class="msg">${C.msg}</p>`;
+  const r = C.res, hero = (lab, val, sub, cls = '') => `<div class="hero"><span class="sub">${lab}</span><b class="num ${cls}">${val}</b><span class="sub">${sub}</span></div>`;
+  const dl = rows => `<dl>${rows.filter(Boolean).map(x => `<dt>${x[0]}</dt><dd class="${x[2] || ''}">${x[1]}</dd>`).join('')}</dl>`;
+  if (mode === 'buy') return hero('Nouveau PRU', fmtEur(r.pru), r.change == null ? 'nouvelle ligne' : `${fmtSPct(r.change)} par rapport à ${fmtEur(C.base.pru)}`) + dl([
+    ['PRU hors frais', fmtEur(r.pruNoFees)], ['Quantité totale', `${fmtQty(r.qty)} (+${fmtQty(r.bought)})`],
+    ['Total investi', fmtEur(r.cost)], ['Frais de ces achats', `${fmtEur(r.fees)} · +${nf(r.feePerShare)} € sur le PRU`, 'fee']]);
+  if (mode === 'target') return hero('Parts à acheter', fmtQty(r.n), 'en parts entières') + dl([
+    ['Montant à prévoir', fmtEur(r.amount)], ['PRU obtenu', fmtEur(r.pru)], ['Quantité totale', `${fmtQty(r.qty)} (+${fmtQty(r.n)})`], ['Frais', fmtEur(r.fee), 'fee']]);
+  return hero('Gain net', fmtSEur(r.net), r.netPct == null ? '&nbsp;' : fmtSPct(r.netPct) + ' sur le coût', clsOf(r.net)) + dl([
+    ['Gain brut', fmtSEur(r.gross), clsOf(r.gross)], [`Prélèvements sociaux ${nf(C.ps, 1)} %`, r.tax ? '−' + fmtEur(r.tax) : fmtEur(0)],
+    ['Net si retiré du PEA', fmtEur(r.back)], ['Frais de vente', fmtEur(r.fee), 'fee']]);
+}
+
+function renderPru() {
+  const el = document.getElementById('view-pru');
+  if (!el || !P) return;
+  if (!pruIn || (pruIn.src && !P.positions.some(x => x.ticker === pruIn.src && x.qty > 0)))
+    pruIn = pruInFrom(pruIn ? '' : (P.positions.find(x => x.qty > 0) || {}).ticker);
+  const I = pruIn, C = pruCompute(I, data.settings), s = data.settings;
+  const a = document.activeElement, focusName = a && el.contains(a) ? a.name : null, sel = focusName && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+  const f = (k, label, v) => field('pr.' + k, label, v, { mode: 'decimal', err: C.e[k] });
+  const opts = `<option value="">Saisie libre</option>` + P.positions.filter(x => x.qty > 0).map(x =>
+    `<option value="${esc(x.ticker)}"${x.ticker === I.src ? ' selected' : ''}>${esc(x.name || x.ticker)} (${esc(x.ticker)})</option>`).join('');
+  let left;
+  if (I.mode === 'buy') left = `<div class="prurows buys">${I.buys.map((b, i) => `<div class="prurow">${f('bq' + i, 'Quantité', b.q)}${f('bp' + i, 'Prix d\'achat', b.p)}${I.buys.length > 1 ? `<button class="x" data-prdel="${i}" title="Retirer cet achat" aria-label="Retirer cet achat">×</button>` : ''}</div>`).join('')}</div>
+      <button class="linkbtn pruadd" data-pradd="1">＋ Ajouter un achat</button>`;
+  else if (I.mode === 'target') left = `<div class="prurows"><div class="prurow">${f('target', 'PRU visé', I.target)}${f('tprice', 'Prix d\'achat', I.tprice)}</div></div>`;
+  else left = `<div class="prurows"><div class="prurow">${f('sprice', 'Prix de vente', I.sprice)}${f('sqty', 'Quantité vendue', I.sqty)}</div></div>
+      <p class="sub prunote">Dans le PEA, une vente n'est pas taxée. Après 5 ans, seuls les prélèvements sociaux (${nf(C.ps, 1)} %) s'appliquent, sur le gain, au moment où tu retires l'argent. Une perte n'est pas taxée.</p>`;
+  const sims = (data.pruSims || []).slice().sort((x, y) => y.at.localeCompare(x.at));
+  el.innerHTML = `
+    <section class="panel prupanel">
+      <h3>Simulateur PRU <span class="sub">avant d'acheter ou de vendre</span></h3>
+      <div class="seg prumode" role="group" aria-label="Type de simulation">${Object.entries(PRU_MODES).map(([k, l]) =>
+        `<button data-prmode="${k}" aria-pressed="${I.mode === k}"${I.mode === k ? ' class="on"' : ''}>${l}</button>`).join('')}</div>
+      <div class="pruwrap">
+        <div class="pruleft">
+          <div class="prusrc">
+            <label class="field prusel"><span class="sr-only">Ligne</span><select name="pr.src" aria-label="Ligne">${opts}</select></label>
+            <span class="sub">Frais ${fmtEur(C.f.fixed)} + ${nf(C.f.pct)} % · <button class="linkbtn" id="pruFees">modifier</button></span>
+          </div>
+          <div class="prusmall">${f('pru', 'PRU actuel', I.pru)}${f('qty', 'Quantité', I.qty)}${f('price', 'Cours', I.price)}</div>
+          ${left}
+        </div>
+        <div>
+          <div class="prures" id="pruRes" aria-live="polite">${pruResHtml(C, I.mode)}</div>
+          <div class="pruact">${I.simId ? '<button class="linkbtn danger" id="pruSimDel">Supprimer cette simulation</button>' : ''}<button class="btn" id="pruReset">Réinitialiser</button><button class="btn primary" id="pruSave">${I.simId ? 'Mettre à jour' : 'Enregistrer'}</button></div>
+        </div>
+      </div>
+    </section>
+    ${sims.length ? `<section class="panel sims">
+      <h3>Simulations enregistrées <span class="sub">${sims.length}</span></h3>
+      ${sims.map(x => `<div class="simrow${x.id === I.simId ? ' on' : ''}" data-sim="${esc(x.id)}" role="button" tabindex="0" title="Recharger cette simulation">
+        <div class="nm"><b>${esc(x.name)}</b><span class="tag mode${x.in.mode === 'sell' ? ' v' : ''}">${PRU_MODES[x.in.mode] || ''}</span><span class="sub">${fmtDate(x.at)}</span></div>
+        <div class="c"><span class="sub">${esc(x.sum.lab)}</span><b class="${x.sum.cls || ''}">${esc(x.sum.main)}</b></div>
+        <div class="c"><span class="sub">Qté</span>${esc(x.sum.qty)}</div>
+        <div class="c"><span class="sub">Montant</span>${esc(x.sum.amount)}</div><span class="go" aria-hidden="true">›</span></div>`).join('')}
+    </section>` : ''}`;
+  if (focusName) {
+    const n = el.querySelector(`[name="${focusName}"]`);
+    if (n) { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) try { n.setSelectionRange(sel[0], sel[1]); } catch (err) {} }
+  }
+}
+
+/** Saisie : erreurs marquées sur place, seul le résultat est redessiné (le curseur ne saute pas) */
+function pruRefresh() {
+  const el = document.getElementById('view-pru'), C = pruCompute(pruIn, data.settings);
+  for (const lab of el.querySelectorAll('label.field')) {
+    const inp = lab.querySelector('[name^="pr."]'); if (!inp || inp.tagName === 'SELECT') continue;
+    const msg = C.e[inp.name.slice(3)];
+    lab.classList.toggle('invalid', !!msg);
+    let s = lab.querySelector('small.err');
+    if (msg) { if (!s) { s = document.createElement('small'); s.className = 'err'; lab.appendChild(s); } s.textContent = msg; }
+    else s?.remove();
+  }
+  document.getElementById('pruRes').innerHTML = pruResHtml(C, pruIn.mode);
+}
+
+{
+  const v = () => document.getElementById('view-pru');
+  v().addEventListener('input', e => {
+    const n = e.target.name; if (!n || !n.startsWith('pr.') || n === 'pr.src') return;
+    const k = n.slice(3), m = /^b([qp])(\d+)$/.exec(k);
+    if (m) pruIn.buys[+m[2]][m[1]] = e.target.value; else pruIn[k] = e.target.value;
+    pruRefresh();
+  });
+  v().addEventListener('change', e => {
+    if (e.target.name !== 'pr.src') return;
+    const mode = pruIn.mode; pruIn = pruInFrom(e.target.value); pruIn.mode = mode; renderPru();
+  });
+  const openSim = id => {
+    const s = (data.pruSims || []).find(x => x.id === id); if (!s) return;
+    pruIn = { ...JSON.parse(JSON.stringify(s.in)), simId: s.id };
+    if (pruIn.src && !P.positions.some(x => x.ticker === pruIn.src && x.qty > 0)) pruIn.src = '';   // ligne vendue depuis : saisie libre
+    renderPru(); document.querySelector('#view-pru .prupanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  v().addEventListener('keydown', e => { const r = e.target.closest('[data-sim]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSim(r.dataset.sim); } });
+  v().addEventListener('click', e => {
+    const t = e.target.closest('button, [data-sim]'); if (!t) return;
+    if (t.dataset.prmode) { pruIn.mode = t.dataset.prmode; ui.pruMode = pruIn.mode; saveUi(); renderPru(); }
+    else if (t.dataset.pradd) { pruIn.buys.push({ q: '', p: pruIn.price }); renderPru(); v().querySelector(`[name="pr.bq${pruIn.buys.length - 1}"]`)?.focus(); }
+    else if (t.dataset.prdel) { pruIn.buys.splice(+t.dataset.prdel, 1); renderPru(); }
+    else if (t.dataset.sim) openSim(t.dataset.sim);
+    else if (t.id === 'pruFees') { openSettings(); setTimeout(() => document.getElementById('setFeeFixed')?.focus(), 50); }
+    else if (t.id === 'pruReset') { const mode = pruIn.mode; pruIn = pruInFrom(pruIn.src); pruIn.mode = mode; renderPru(); }
+    else if (t.id === 'pruSimDel') {
+      const s = (data.pruSims || []).find(x => x.id === pruIn.simId); if (!s) return;
+      pruIn.simId = null;
+      update(d => { d.pruSims = d.pruSims.filter(x => x.id !== s.id); });
+      toast(`Simulation « ${esc(s.name)} » supprimée`, 'Annuler', () => update(d => { d.pruSims = [...(d.pruSims || []), s]; }));
+    }
+    else if (t.id === 'pruSave') {
+      const C = pruCompute(pruIn, data.settings);
+      if (!C.res) { toast(C.msg || 'Simulation incomplète'); return; }
+      const old = (data.pruSims || []).find(x => x.id === pruIn.simId);
+      const pos = P.positions.find(x => x.ticker === pruIn.src);
+      const name = prompt('Nom de la simulation', old ? old.name : `${pos ? pos.name || pos.ticker : 'Simulation'} · ${PRU_MODES[pruIn.mode]}`);
+      if (name === null) return;
+      const sim = { id: old ? old.id : uid(), name: name.trim().slice(0, 60) || 'Simulation', at: todayIso(),
+                    in: { ...JSON.parse(JSON.stringify(pruIn)), simId: null }, sum: pruSummary(pruIn.mode, C.res) };
+      pruIn.simId = sim.id;
+      update(d => { d.pruSims = [...(d.pruSims || []).filter(x => x.id !== sim.id), sim]; });
+      toast(old ? 'Simulation mise à jour' : 'Simulation enregistrée');
+    }
+  });
+}
+
 const TEST_MODE = new URLSearchParams(location.search).has('test');
 
 function runTests() {
@@ -4664,6 +4954,36 @@ function runTests() {
     return all(expect('espèces après mise à 0', z.cash, 0), expect('plafond inchangé', z.deposited, before.deposited),
                r.data.journal.some(o => CASH_TYPES.includes(o.type)) ? 'mouvement restant' : true, expect('plafond effacé', w.deposited, 0),
                expect('titres gardés', w.value, before.value), JSON.stringify(back.journal) === JSON.stringify(d0.journal) ? true : 'annulation incomplète');
+  });
+
+  test('Simulateur PRU : achats (frais fixes + %), PRU sans frais, frais par part', () => {
+    const r = pruBuy({ pru: 110, qty: 10 }, [{ q: 10, p: 90 }], { fixed: 2, pct: 0 });
+    const r2 = pruBuy({ pru: 0, qty: 0 }, [{ q: 4, p: 50 }, { q: 6, p: 40 }], { fixed: 1, pct: 0.5 });   // nouvelle ligne : 200 + 2 + 240 + 2,2
+    return all(expect('PRU', r.pru, 100.1), expect('sans frais', r.pruNoFees, 100), expect('quantité', r.qty, 20), expect('frais', r.fees, 2),
+               expect('variation', r.change, (100.1 / 110 - 1) * 100), expect('nouvelle ligne', r2.pru, 44.42), r2.change === null ? true : 'variation sur nouvelle ligne');
+  });
+  test('Simulateur PRU : parts à acheter pour un PRU cible (baisse, hausse, impossible)', () => {
+    const f0 = { fixed: 0, pct: 0 }, a = pruTarget({ pru: 100, qty: 10 }, 95, 80, f0), b = pruTarget({ pru: 100, qty: 10 }, 95, 80, { fixed: 2, pct: 0 });
+    const c = pruTarget({ pru: 100, qty: 10 }, 105, 120, f0), d1 = pruTarget({ pru: 100, qty: 10 }, 75, 80, f0), d2 = pruTarget({ pru: 100, qty: 0 }, 90, 80, f0);
+    const z = pruTarget({ pru: 100, qty: 10 }, 99.9, 99.5, { fixed: 0, pct: 0.5 });   // 99,5 × 1,005 = 99,9975 > 99,9 : impossible
+    return all(expect('n', a.n, 4), expect('PRU obtenu', a.pru, 1320 / 14), a.pru <= 95 ? true : 'PRU au-dessus de la cible',
+               expect('n avec frais', b.n, 4), expect('hausse', c.n, 4), d1.error ? true : 'cible sous le prix acceptée', d2.error ? true : 'sans quantité accepté', z.error ? true : 'frais en % ignorés');
+  });
+  test('Simulateur PRU : vente (frais, prélèvements sociaux sur le gain seulement)', () => {
+    const f = { fixed: 0, pct: 0.5 }, g = pruSell({ pru: 100, qty: 10 }, 150, 10, f, 18.6), l = pruSell({ pru: 100, qty: 10 }, 80, 5, f, 18.6);
+    const C = pruCompute({ mode: 'sell', pru: '100', qty: '10', price: '', buys: [], sprice: '150', sqty: '12' }, { feeFixed: 0, feePct: 0, psRate: 18.6 });
+    return all(expect('frais', g.fee, 7.5), expect('brut', g.gross, 492.5), expect('PS', g.tax, 91.605), expect('net', g.net, 400.895), expect('retiré', g.back, 1400.895),
+               expect('perte non taxée', l.tax, 0), expect('perte', l.gross, -102), C.e.sqty ? true : 'vente au-delà de la quantité acceptée');
+  });
+  test('Simulateur PRU : onglet après Positions, lignes proposées, résultat affiché', () => {
+    const keep = P, kin = pruIn;
+    try {
+      P = computePortfolio(sampleData()); pruIn = null; renderPru();
+      const el = document.getElementById('view-pru'), first = P.positions.find(x => x.qty > 0);
+      pruIn.buys = [{ q: '2', p: '10' }]; pruIn.mode = 'buy'; renderPru();
+      return all(TABS[2].id === 'pru' ? true : 'onglet mal placé', el.querySelectorAll('select[name="pr.src"] option').length === P.positions.filter(x => x.qty > 0).length + 1 ? true : 'lignes manquantes',
+                 pruIn.src === first.ticker ? true : 'ligne non préremplie', el.textContent.includes('Nouveau PRU') ? true : 'résultat absent');
+    } finally { P = keep; pruIn = kin; renderPru(); }
   });
 
   const failed = results.filter(t => !t.ok);
