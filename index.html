@@ -778,6 +778,11 @@
   .tabarrow { display:none; position:absolute; top:50%; transform:translateY(-50%); z-index:2; width:30px; height:30px; border-radius:50%;
               border:1px solid var(--border); background:var(--panel); color:var(--accent); font-size:20px; line-height:1; box-shadow:var(--shadow); cursor:pointer; padding:0; }
   .tabarrow.l { left:2px; } .tabarrow.r { right:2px; }
+  /* Flèches des onglets (variante A, 16 déc.) : chevron seul, centré, sur un fondu */
+  .tabarrow { border:0; box-shadow:none; border-radius:0; width:44px; height:100%; color:var(--accent); }
+  .tabarrow svg { display:block; }
+  .tabarrow.r { right:0; justify-items:end; padding-right:4px; background:linear-gradient(to right, transparent, var(--bg) 55%); }
+  .tabarrow.l { left:0; justify-items:start; padding-left:4px; background:linear-gradient(to left, transparent, var(--bg) 55%); }
   .tabswrap.more-r .tabarrow.r, .tabswrap.more-l .tabarrow.l { display:grid; place-items:center; }
   .tabswrap.more-r nav.tabs { -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 56px), transparent); }
   .tabswrap.more-l nav.tabs { -webkit-mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); mask-image:linear-gradient(to left, #000 calc(100% - 56px), transparent); }
@@ -968,26 +973,27 @@
   /* ================= Accueil, mode exemple, assistant « Commencer » (maquettes validées le 16 déc. : accueil/final-v3, assistant/v2) ================= */
   body.fresh .kpis, body.fresh .kstrip { display:none; }
   .acc { max-width:620px; margin:0 auto; text-align:center; }
-  .acc .hero { display:flex; flex-direction:column; align-items:center; gap:10px; padding:28px 16px 18px; }
-  .acc h2 { font-size:20px; line-height:1.2; margin:0 0 4px; }
-  .acc .lead { color:var(--muted); margin:0; font-size:13px; }
+  .acc .hero { display:flex; flex-direction:column; align-items:center; gap:26px; padding:36px 16px 22px; }
+  .acc h2 { font-size:24px; line-height:1.2; margin:0; }
+  .acc .lead { color:var(--muted); margin:0; font-size:15px; }
   .acc .chs { display:flex; flex-direction:column; align-items:flex-start; width:max-content; margin:8px auto 0; }
-  .acc .ch { display:inline-flex; align-items:center; gap:10px; padding:5px 12px; min-height:44px; font:inherit; font-weight:600; font-size:15px; color:var(--text); background:none; border:0; border-radius:12px; cursor:pointer; }
+  .acc .ch { display:inline-flex; align-items:center; gap:10px; padding:5px 12px; min-height:50px; font:inherit; font-weight:600; font-size:17px; color:var(--text); background:none; border:0; border-radius:12px; cursor:pointer; }
   .acc .ch:hover { background:var(--hover); }
   .acc .ch.main { color:var(--accent); }
-  .acc .ic { width:26px; height:26px; border-radius:9px; display:grid; place-items:center; background:var(--t1); color:var(--t1i); }
-  .acc .ic svg { width:15px; height:15px; }
+  .acc .ic { width:32px; height:32px; border-radius:10px; display:grid; place-items:center; background:var(--t1); color:var(--t1i); }
+  .acc .ic svg { width:18px; height:18px; }
   .acc .ch.ex .ic { background:var(--t2); color:var(--t2i); }
-  .acc .safe { display:flex; gap:5px; align-items:center; justify-content:center; font-size:12px; color:var(--muted); margin:6px 0 0; }
-  .mini { width:168px; background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:8px 10px; transform:rotate(-3deg); box-shadow:0 10px 22px -14px color-mix(in srgb, var(--accent) 60%, transparent); position:relative; }
-  .mini .l { font-size:10.5px; color:var(--muted); }
-  .mini .t { font-size:16px; font-weight:700; line-height:1.2; }
-  .mini .rr { display:flex; gap:10px; justify-content:center; margin-top:4px; }
-  .mini .r { white-space:nowrap; display:flex; gap:5px; align-items:center; font-size:11px; color:var(--pos); font-weight:600; }
-  .mini .k { width:16px; height:16px; border-radius:5px; display:grid; place-items:center; background:var(--t1); color:var(--t1i); }
-  .mini .k svg { width:10px; height:10px; }
+  .acc .safe { display:flex; gap:5px; align-items:center; justify-content:center; font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .acc .safe svg { width:15px; height:15px; }
+  .mini { width:210px; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:11px 13px; transform:rotate(-3deg); box-shadow:0 18px 32px -16px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 6px rgba(0,0,0,.06); position:relative; }
+  .mini .l { font-size:12px; color:var(--muted); }
+  .mini .t { font-size:20px; font-weight:700; line-height:1.2; }
+  .mini .rr { display:flex; gap:14px; justify-content:center; margin-top:6px; }
+  .mini .r { white-space:nowrap; display:flex; gap:5px; align-items:center; font-size:13px; color:var(--pos); font-weight:600; }
+  .mini .k { width:20px; height:20px; border-radius:6px; display:grid; place-items:center; background:var(--t1); color:var(--t1i); }
+  .mini .k svg { width:12px; height:12px; }
   .mini .r.neg { color:var(--neg); } .mini .r.neg .k { background:color-mix(in srgb, var(--neg) 15%, transparent); color:var(--neg); }
-  .mini .tag { position:absolute; top:-8px; right:-4px; background:var(--t2); color:var(--act-t); font-size:10px; font-weight:600; padding:1px 7px; border-radius:999px; }
+  .mini .tag { position:absolute; top:-10px; right:-4px; background:var(--t2); color:var(--act-t); font-size:11.5px; font-weight:600; padding:2px 9px; border-radius:999px; }
   .exb { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap; background:color-mix(in srgb, var(--warn) 10%, var(--panel)); border:1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius:14px; padding:10px 14px; margin:0 0 12px; font-size:13px; }
   .exb[hidden] { display:none; }
   .exb b { color:var(--act-t); }
@@ -1078,9 +1084,9 @@
 
   <!-- ================= Onglets ================= -->
   <div class="tabswrap" id="tabsWrap">
-    <button class="tabarrow l" id="tabsL" aria-label="Onglets précédents" tabindex="-1">‹</button>
+    <button class="tabarrow l" id="tabsL" aria-label="Onglets précédents" tabindex="-1"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
-    <button class="tabarrow r" id="tabsR" aria-label="Onglets suivants" tabindex="-1">›</button>
+    <button class="tabarrow r" id="tabsR" aria-label="Onglets suivants" tabindex="-1"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   </div>
   <main id="panels"></main>
 </div>
@@ -2573,9 +2579,9 @@ function welcomeHtml() {
   return `<div class="acc"><div class="hero">
       <div class="mini" aria-hidden="true"><span class="tag">aperçu</span><div class="l">Valeur totale</div><div class="t">24 860 €</div>
         <div class="rr"><span class="r"><span class="k">${kicSvg('up')}</span>+2 140 €</span><span class="r neg"><span class="k">${kicSvg('rain')}</span>−38,50 €</span></div></div>
-      <div><h2>Bienvenue sur Mon PEA</h2><p class="lead">Suivez l'évolution de votre épargne.</p></div></div>
+      <h2>Bienvenue</h2></div>
     <div class="chs"><button type="button" class="ch main" data-start="1"><span class="ic">${wizSvg('go')}</span>Commencer</button><button type="button" class="ch ex" data-sample="1"><span class="ic">${wizSvg('eye')}</span>Voir un exemple</button></div>
-    <p class="safe">${wizSvg('lock', 13)}Vos données restent sur cet appareil.</p></div>`;
+    <p class="safe">${wizSvg('lock', 15)}Vos données restent sur cet appareil.</p></div>`;
 }
 
 function renderOverview() {
